@@ -70,15 +70,16 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ck('5 更新条显示新版本号与说明', barTxt.indexOf('v2.3.1') >= 0 && barTxt.indexOf('AI 覆盖') >= 0, barTxt.slice(0, 60));
     await p.screenshot({ path: path.join(__dirname, 'hu_bar.png') });
 
-    /* ③ 稍后：记住跳过，重载后不再打扰 */
-    await p.click('#huNo');
+    /* ③ 稍后：2026-11-30 语义改为「只在本会话静默，不写永久存储 → 重载后重新提示」
+       （按钮 id 同期由 huNo 改 huLater，本次发版闸门首次撞上，同步测试对齐现行设计） */
+    await p.click('#huLater');
     await wait(300);
     ck('6 点稍后关闭更新条', !(await p.isVisible('#huBar')));
     await p.reload({ waitUntil: 'load' });
     await wait(600);
     await unlock();
     await wait(3600);
-    ck('7 已跳过的版本不再提示', !(await p.isVisible('#huBar')));
+    ck('7 稍后仅本会话静默，重载后重新提示', await p.isVisible('#huBar'));
 
     /* ④ 立即更新：URL 带 ?v=新build */
     await p.evaluate(() => { const c = JSON.parse(localStorage.getItem('opsdiag.hu') || '{}'); c.skip = ''; localStorage.setItem('opsdiag.hu', JSON.stringify(c)); });

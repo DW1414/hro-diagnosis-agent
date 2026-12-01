@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#061018" />
-<title>项目运营诊断智能体 · 制造业/服务业外包</title>
+<title>AI运营专家智能体 · 制造业/服务业外包</title>
 <style>
 :root{
   --ink:#061018; --card:rgba(12,22,34,.78); --line:rgba(232,197,132,.2);
@@ -219,7 +219,7 @@ tr.tbd td{background:#fdf6e8}
 </head>
 <body>
 <!--APPBUILD:START-->
-<script id="appbuild">window.__APP_BUILD__={"ver":"2.3.9","build":"1a3c3491762a722f","kbVer":"2.3.0","kbSchema":1};</script>
+<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"cbee93a984a0c678","kbVer":"2.3.1","kbSchema":1};</script>
 <!--APPBUILD:END-->
 <!--GATE:START-->
 <!-- ===== 访问门禁（离线校验，密码不以明文出现在源码中） ===== -->
@@ -231,8 +231,7 @@ tr.tbd td{background:#fdf6e8}
   font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
 #gate .gicon{width:56px;height:56px;margin:0 auto 14px;border-radius:16px;display:flex;align-items:center;justify-content:center;
   font-size:26px;background:rgba(232,197,132,.12);border:1px solid rgba(232,197,132,.32)}
-#gate h1{margin:0 0 6px;font-size:19px;letter-spacing:.6px;font-weight:700}
-#gate p.gsub{margin:0 0 22px;font-size:12.5px;color:#9aabc4}
+#gate h1{margin:0 0 22px;font-size:19px;letter-spacing:.6px;font-weight:700}
 #gate input{width:100%;padding:13px 15px;border-radius:13px;border:1px solid rgba(232,197,132,.24);
   background:rgba(6,16,24,.8);color:#f4f7ff;font-size:15px;letter-spacing:2px;outline:none;text-align:center}
 #gate input:focus{border-color:#e8c584;box-shadow:0 0 0 3px rgba(232,197,132,.12)}
@@ -243,7 +242,6 @@ tr.tbd td{background:#fdf6e8}
 #gate .gerr{margin-top:11px;font-size:12.5px;color:#ff6b88;min-height:18px}
 #gate .gchk{margin-top:14px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;color:#9aabc4;cursor:pointer;user-select:none}
 #gate .gchk input{width:14px;height:14px;margin:0;accent-color:#e8c584;cursor:pointer}
-#gate .gtip{margin-top:18px;font-size:11px;color:#5d708a;line-height:1.7}
 #gate.shake .gcard{animation:gsh .38s}
 @keyframes gsh{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
 #glock{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:99998;
@@ -257,13 +255,11 @@ tr.tbd td{background:#fdf6e8}
 <div id="gate">
   <div class="gcard">
     <div class="gicon">🔒</div>
-    <h1>项目运营诊断智能体</h1>
-    <p class="gsub">制造业 / 服务业外包 · 项目走访诊断与改善建议</p>
+    <h1>AI运营专家智能体</h1>
     <input id="gateIn" type="password" placeholder="请输入访问密码" autocomplete="off" spellcheck="false" />
     <div class="gerr" id="gateErr"></div>
     <button class="gbtn" id="gateBtn">进 入 系 统</button>
     <label class="gchk"><input type="checkbox" id="gateKeep" checked /> 在此设备记住 7 天</label>
-    <div class="gtip">离线单文件运行 · 数据仅存本机浏览器 · 不上传任何服务器<br />忘记密码请联系系统管理员</div>
   </div>
 </div>
 
@@ -345,10 +341,10 @@ tr.tbd td{background:#fdf6e8}
 <div class="app">
   <header class="top">
     <div class="brand">
-      <div class="logo">诊</div>
+      <div class="logo">智</div>
       <div>
-        <h1>项目运营诊断智能体</h1>
-        <p class="sub">语音 / 文本 → 四维审查 → 项目评分 + 总结报告　<span id="kbVer" style="color:var(--gold)"></span></p>
+        <h1>AI运营专家智能体</h1>
+        <p class="sub"><span id="appVer" style="color:var(--blue)"></span><span style="color:#5d708a"> · </span><span id="kbVer" style="color:var(--gold)"></span></p>
       </div>
     </div>
     <div class="hbtns">
@@ -357,7 +353,7 @@ tr.tbd td{background:#fdf6e8}
     </div>
   </header>
 
-  <div class="tips">使用前建议先开 AI 大模型接入，可在页面右下角开启。语音识别依赖浏览器（Chrome / Edge 最佳）。判定默认走内置知识库规则引擎，离线可用、结论可溯源。</div>
+  <div class="tips">使用前建议先开 AI 大模型接入，可在页面右下角开启。语音识别依赖浏览器（Chrome / Edge 最佳）。判定默认走内置知识库规则引擎，大模型离线可用、结论可溯源。</div>
 
   <div class="journey">
     <div class="now" id="jNow">等待输入</div>
@@ -384,6 +380,7 @@ tr.tbd td{background:#fdf6e8}
       <div class="live" id="live" style="display:none"><span class="dot"></span><span id="liveText">等待语音…</span></div>
       <div class="hold-wrap">
         <button class="hold-btn" id="holdBtn" type="button">按下说话</button>
+        <button class="btn ghost" id="btnSttFile" type="button" title="上传录音文件（≤25MB），转成文字后可并入走访口述">⬆ 语音转文字</button>
         <div class="hold-tip" id="holdTip">按住说话，松开结束。</div>
       </div>
       </div>
@@ -417,24 +414,21 @@ tr.tbd td{background:#fdf6e8}
 
     <section class="card proc" id="cardProc">
       <div class="blk" id="bProc">
-      <h2>判定过程 <span class="n">逐条留痕</span></h2>
+      <h2>判定过程</h2>
       <div class="idle-art" id="idleArt">点击「生成诊断报告」后，这里会逐步展开：四维子项命中情况、指标抽取、评分赋分、信息提取、措施收敛、优先级排序。</div>
       <div class="plog" id="plog"></div>
       </div>
     </section>
   </div>
 
-  <section class="card report">
+  <section class="card report" id="cardReport" hidden>
     <h2>项目运营诊断报告 <span class="n" id="rptTag"></span></h2>
     <div class="rtbar">
       <button class="btn gold" id="btnDown" type="button">下载 HTML 报告</button>
       <button class="btn ghost" id="btnPrint" type="button">打印 / 另存 PDF</button>
-      <button class="btn ghost" id="btnCopy" type="button">复制报告</button>
-      <button class="btn ghost" id="btnCsv" type="button">导出评分表 CSV</button>
-      <button class="btn ghost" id="btnJson" type="button">查看判定信封 JSON</button>
+      <button class="btn ghost" id="btnLead" type="button">速览</button>
     </div>
     <div class="doc" id="doc"></div>
-    <div id="jsonBox" style="display:none;margin-top:10px"><pre id="jsonPre" style="background:#0d1725;color:#bfe6d8;padding:12px;border-radius:12px;overflow:auto;font-size:11.5px;font-family:ui-monospace,Menlo,Consolas,monospace;max-height:340px"></pre></div>
   </section>
 </div>
 
@@ -461,13 +455,14 @@ tr.tbd td{background:#fdf6e8}
 </div>
 
 <script id="kb-seed">
-/* 知识库种子 —— 由后台「导出种子（发版用）」生成 2026-11-09，用于发布到云端程序 */
+/* 知识库种子 —— 由后台「导出种子（发版用）」生成 2026-12-01，用于发布到云端程序 */
+window.__KB_SEED__
 window.__KB_SEED__ = {
  "meta": {
   "name": "外包项目运营诊断知识库",
-  "ver": "2.3.0",
+  "ver": "2.3.1",
   "schema": 1,
-  "updated": "2026-11-09",
+  "updated": "2026-12-01",
   "note": "四维审查(A现场管理/B人员服务/C招聘能力/D IT应用)+100分制评分+K折算。说明书=知识库结构设计_v2.md"
  },
  "cfg": {
@@ -2334,7 +2329,8 @@ window.__KB_SEED__ = {
     "needSustain": true,
     "needShowable": true
    },
-   "place": "核心竞争力优势 + Part.4 加分项「主要内容」"
+   "place": "核心竞争力优势 + Part.4 加分项「主要内容」",
+   "qc": "安全 TRIR≤0.5 / 三级教育100% / 巡检覆盖100%； 质量 FPY≥99% / 改善闭环率100% / 投诉率≤0.1%；效率 线体平衡率≥85%（>90%优秀）/ 5S达标率≥98% / 提案人均≥4.6件/年； 交付 OTD≥99.5% / 异常响应≤30分钟；人员 多能工覆盖率≥60% / 入职培训100%； 招聘 招聘费率≤5% / 内推占比≥30% / 到岗率≥95% / 交付周期≤7天； IT 系统使用率100% / 必填字段100% / RPA自动化率≥70% / 看板更新≤15分钟。 命中上述量化线且同时具备持续机制/可展示证据的，优先判为亮点；未命中或明显低于该线的，可在「不足」中据实描述（不自动扣分）。"
   },
   "states": [
    {
@@ -3240,7 +3236,7 @@ window.__KB_SEED__ = {
  "log": [
   {
    "v": "2.3.1",
-   "d": "2026-11-09",
+   "d": "2026-12-01",
    "m": "MD 导入回写：00 标签×8；00 总控；05 日志×9；09 判定标准A（五维 5 / 红灯 9 / 方法 20）；02 判定与排序；11 独立评价项×2；06 八要素（8）；06 覆盖度判定（5 状态）；01 四维（A:7 B:9 C:6 D:4 E:3）；03 评分（4 Part / 17 项）；07 措施卡×100；08 知识包×60；04 写作要求"
   },
   {
@@ -3303,7 +3299,8 @@ window.__KB_SEED__ = {
     "st": "1) 驻场团队牵头组建盘点小组 2) 逐工序逐岗位盘点 SOP 有无 3) 输出 SOP 改善地图（已覆盖/待补充两栏） 4) 按关键度排优先级与完成节点 5) 周会跟踪进度并公示",
     "kf": "优先盘点关键工序（电气接插、锁附、外观判定、涉化作业）",
     "ac": "改善地图发布 / 缺失清单含责任人与节点 / 补齐周期 ≤30 天",
-    "na": "覆盖率已 100% 且已有遵守度抽查机制（转 ACT-SOP-04）"
+    "na": "覆盖率已 100% 且已有遵守度抽查机制（转 ACT-SOP-04）",
+    "qc": "作业遵守度抽查每月 ≥1 次；改善提案实施后 48 小时内同步更新 SOP/制度文件。"
    }
   },
   {
@@ -3596,7 +3593,8 @@ window.__KB_SEED__ = {
     "st": "1) 连续测时（每工序 ≥20 个循环） 2) 剔除异常值取标准工时 3) 绘制山积图锁定瓶颈工序 4) 作业拆分与合并重排 5) 复测验证并固化",
     "kf": "必须实测，不能凭经验估算；瓶颈工序一次只攻一个",
     "ac": "线平衡率提升至 ≥85% / 山积图更新并公示",
-    "na": "订单极不规律、单次小批量定制（走排产优化 ACT-SCH-*）"
+    "na": "订单极不规律、单次小批量定制（走排产优化 ACT-SCH-*）",
+    "qc": "线体平衡率 ≥85% 为达标、>90% 为优秀；改善后重新测 CT 并更新标准。"
    }
   },
   {
@@ -3765,7 +3763,8 @@ window.__KB_SEED__ = {
     "st": "1) 选定平台并开设官方账号 2) 按「内容种草、话题讨论、评论互动、私信沟通、简历转化」五段设计内容 3) 固定发布频次与选题库 4) 私信话术与转化 SOP 5) 按平台统计转化率并调优",
     "kf": "五段闭环缺一段即断流；必须做转化数据归因",
     "ac": "内荐自招率提升（案例区间 20%→51%）/ 招聘费占比下降 / 各平台转化率有统计",
-    "na": "需持证或经验门槛高的技术岗（走 ACT-FLX-01 跨项目调配）"
+    "na": "需持证或经验门槛高的技术岗（走 ACT-FLX-01 跨项目调配）",
+    "qc": "招聘费率 ≤5%、内推占比 ≥30%、到岗率 ≥95%、交付周期 ≤7 天。"
    }
   },
   {
@@ -5062,7 +5061,8 @@ window.__KB_SEED__ = {
     "没有标准",
     "标准缺失",
     "写得不清楚"
-   ]
+   ],
+   "qc": ""
   },
   "KP-SMQ-PRB-02": {
    "t": "作业遵守度无检查",
@@ -5085,7 +5085,8 @@ window.__KB_SEED__ = {
     "不按标准",
     "走形式",
     "纸面标准"
-   ]
+   ],
+   "qc": "作业遵守度抽查（异常模拟演练）每月 ≥1 次，检查结果纳入培训改进依据。"
   },
   "KP-SMQ-PRB-03": {
    "t": "良品条件不完整、未主动排查",
@@ -5109,7 +5110,8 @@ window.__KB_SEED__ = {
     "没人提",
     "提案少",
     "浪费识别"
-   ]
+   ],
+   "qc": "FPY ≥99%、制程不良率 ≤3 件/年、IPQC 不良率 ≤1 件/条/月；异常响应 ≤30 分钟、客诉 24 小时响应 / 48 小时提交 8D。"
   },
   "KP-SML-PRB-01": {
    "t": "线平衡率偏低、负荷不均",
@@ -5137,7 +5139,8 @@ window.__KB_SEED__ = {
     "等待",
     "分配不公",
     "负荷"
-   ]
+   ],
+   "qc": "线体平衡率 ≥85% 为达标、>90% 为优秀；<60% 判严重失衡，60–80% 有改善空间。"
   },
   "KP-SML-PRB-02": {
    "t": "改善缺乏持续数据跟踪",
@@ -5161,7 +5164,8 @@ window.__KB_SEED__ = {
     "成果展示",
     "汇报",
     "改善效果"
-   ]
+   ],
+   "qc": ""
   },
   "KP-RDSR-PRB-01": {
    "t": "招聘渠道单一、过度依赖供应商",
@@ -5189,7 +5193,8 @@ window.__KB_SEED__ = {
     "劳务公司",
     "送人",
     "到岗"
-   ]
+   ],
+   "qc": "招聘费率 ≤5%、内推占比 ≥30%、到岗率 ≥95%、交付周期 ≤7 天。"
   },
   "KP-RDSR-PRB-02": {
    "t": "供应商无评级汰换机制",
@@ -5211,7 +5216,8 @@ window.__KB_SEED__ = {
     "交付质量参差",
     "没有评估",
     "考核供应商"
-   ]
+   ],
+   "qc": ""
   },
   "KP-RDSR-PRB-03": {
    "t": "对市场价格无主动预判",
@@ -5234,7 +5240,8 @@ window.__KB_SEED__ = {
     "被动",
     "费用飙升",
     "招聘费"
-   ]
+   ],
+   "qc": ""
   },
   "KP-MDA-PRB-01": {
    "t": "自动化程度低",
@@ -5257,7 +5264,8 @@ window.__KB_SEED__ = {
     "可替代",
     "机器人",
     "视觉识别"
-   ]
+   ],
+   "qc": ""
   },
   "KP-MDA-PRB-02": {
    "t": "缺乏效率跟踪",
@@ -5280,7 +5288,8 @@ window.__KB_SEED__ = {
     "周会",
     "分层会议",
     "数据不透明"
-   ]
+   ],
+   "qc": ""
   },
   "KP-MDR-PRB-01": {
    "t": "淡旺季交付能力不稳",
@@ -5304,7 +5313,8 @@ window.__KB_SEED__ = {
     "跨项目",
     "紧急需求",
     "保供"
-   ]
+   ],
+   "qc": ""
   },
   "KP-MDR-PRB-02": {
    "t": "离职率走高",
@@ -5329,7 +5339,8 @@ window.__KB_SEED__ = {
     "家中有事",
     "工资低",
     "离职"
-   ]
+   ],
+   "qc": "入职三必问 100% 落实、每周面对面沟通 ≥3–5 名员工、劳动争议发生率 ≤0.5%。"
   },
   "KP-LGH-PRB-01": {
    "t": "团队散漫、向心力不足",
@@ -5354,7 +5365,8 @@ window.__KB_SEED__ = {
     "归属感",
     "士气",
     "团队"
-   ]
+   ],
+   "qc": ""
   },
   "KP-LGH-PRB-02": {
    "t": "员工负荷率不高",
@@ -5378,7 +5390,8 @@ window.__KB_SEED__ = {
     "不饱和",
     "没事干",
     "饱和度"
-   ]
+   ],
+   "qc": "多能工覆盖率 ≥60%（技能矩阵可视化 + 师徒代培 + 认证流程）。"
   },
   "KP-LGP-PRB-01": {
    "t": "设备维保缺失",
@@ -5403,7 +5416,8 @@ window.__KB_SEED__ = {
     "巡检",
     "TPM",
     "异常时长"
-   ]
+   ],
+   "qc": ""
   },
   "KP-LGP-PRB-02": {
    "t": "排产不合理、无效率追踪",
@@ -5426,7 +5440,8 @@ window.__KB_SEED__ = {
     "未达预期",
     "产出不达标",
     "分拣"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMC-PRB-01": {
    "t": "手工作业强度大、人员不稳",
@@ -5451,7 +5466,8 @@ window.__KB_SEED__ = {
     "夹具",
     "支架",
     "姿势"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMC-PRB-02": {
    "t": "双班工作量不饱和",
@@ -5475,7 +5491,8 @@ window.__KB_SEED__ = {
     "轮休",
     "公摊",
     "排产"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMQ-PRB-01": {
    "t": "换型混料风险",
@@ -5498,7 +5515,8 @@ window.__KB_SEED__ = {
     "切换",
     "交叉污染",
     "残留"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMQ-PRB-02": {
    "t": "新人带教深度不足",
@@ -5522,7 +5540,8 @@ window.__KB_SEED__ = {
     "QCP",
     "全局认知",
     "上手慢"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMQ-PRB-03": {
    "t": "岗位职责模糊、考核缺失",
@@ -5543,7 +5562,8 @@ window.__KB_SEED__ = {
     "边界不清",
     "推诿",
     "没人负责"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCH-PRB-01": {
    "t": "人力配置与作业效率损失",
@@ -5567,7 +5587,8 @@ window.__KB_SEED__ = {
     "负荷率",
     "人员浪费",
     "双班"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCH-PRB-02": {
    "t": "间接成本管控不足",
@@ -5592,7 +5613,8 @@ window.__KB_SEED__ = {
     "重复清点",
     "固废",
     "费用占比"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCH-PRB-03": {
    "t": "高温作业下招人留人难",
@@ -5618,7 +5640,8 @@ window.__KB_SEED__ = {
     "招人难",
     "留人难",
     "环境"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCH-PRB-04": {
    "t": "招聘自主性低、返费缺竞争力",
@@ -5644,7 +5667,8 @@ window.__KB_SEED__ = {
     "自主性",
     "招聘费",
     "半年"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCS-PRB-01": {
    "t": "作业动作浪费",
@@ -5669,7 +5693,8 @@ window.__KB_SEED__ = {
     "等待",
     "技能水平",
     "规模大"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCS-PRB-02": {
    "t": "间接费用偏高",
@@ -5694,7 +5719,8 @@ window.__KB_SEED__ = {
     "停线",
     "波动",
     "招聘费"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCQ-PRB-01": {
    "t": "高温与气味作业风险",
@@ -5720,7 +5746,8 @@ window.__KB_SEED__ = {
     "制冷",
     "踏空",
     "刮伤"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCQ-PRB-02": {
    "t": "桶损率与质量闭环率低",
@@ -5744,7 +5771,8 @@ window.__KB_SEED__ = {
     "更新不及时",
     "SOP过期",
     "版本"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCE-PRB-01": {
    "t": "维修流程冗长",
@@ -5769,7 +5797,8 @@ window.__KB_SEED__ = {
     "包装",
     "孤岛",
     "换型不同步"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCE-PRB-02": {
    "t": "工序设置不合理",
@@ -5793,7 +5822,8 @@ window.__KB_SEED__ = {
     "前移",
     "固定块",
     "按压"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCE-PRB-03": {
    "t": "混料返工浪费",
@@ -5817,7 +5847,8 @@ window.__KB_SEED__ = {
     "口头",
     "返工",
     "物料"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCR-PRB-01": {
    "t": "招聘费偏高、供应商局限",
@@ -5841,7 +5872,8 @@ window.__KB_SEED__ = {
     "渠道减少",
     "对手",
     "返费"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCR-PRB-02": {
    "t": "员工流失多、关怀不足",
@@ -5864,7 +5896,8 @@ window.__KB_SEED__ = {
     "预算",
     "痛点",
     "面谈"
-   ]
+   ],
+   "qc": ""
   },
   "KP-SMQ-PRB-04": {
    "t": "批量报废与重复性质量隐患",
@@ -5889,7 +5922,8 @@ window.__KB_SEED__ = {
     "达标奖",
     "未达标扣",
     "复发"
-   ]
+   ],
+   "qc": ""
   },
   "KP-SMQ-PRB-05": {
    "t": "良不良品混放、质量难追溯",
@@ -5914,7 +5948,8 @@ window.__KB_SEED__ = {
     "返修",
     "追溯",
     "错配"
-   ]
+   ],
+   "qc": ""
   },
   "KP-SMQ-PRB-06": {
    "t": "包装/交付质量风险难管控",
@@ -5938,7 +5973,8 @@ window.__KB_SEED__ = {
     "专职质控",
     "交叉管控",
     "外溢"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMQ-PRB-04": {
    "t": "新人独立上岗质量随人而波动",
@@ -5961,7 +5997,8 @@ window.__KB_SEED__ = {
     "三重关卡",
     "带教",
     "定级"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMQ-PRB-05": {
    "t": "宿舍管理粗放引发流失",
@@ -5985,7 +6022,8 @@ window.__KB_SEED__ = {
     "卫生",
     "签约",
     "退宿"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMQ-PRB-06": {
    "t": "劳动争议多发、处置无章",
@@ -6009,7 +6047,8 @@ window.__KB_SEED__ = {
     "文书",
     "红线",
     "柔性管理"
-   ]
+   ],
+   "qc": ""
   },
   "KP-SML-PRB-03": {
    "t": "瓶颈工序产能损失",
@@ -6030,7 +6069,8 @@ window.__KB_SEED__ = {
     "增补设备",
     "能效占比",
     "产能损失"
-   ]
+   ],
+   "qc": ""
   },
   "KP-SML-PRB-04": {
    "t": "生产提速无快反机制",
@@ -6053,7 +6093,8 @@ window.__KB_SEED__ = {
     "快反",
     "效率",
     "透明化"
-   ]
+   ],
+   "qc": ""
   },
   "KP-RDSR-PRB-04": {
    "t": "精密岗位招错人",
@@ -6075,7 +6116,8 @@ window.__KB_SEED__ = {
     "笔试",
     "实作",
     "闭环"
-   ]
+   ],
+   "qc": ""
   },
   "KP-RDSR-PRB-05": {
    "t": "面试流程随意、人岗匹配差",
@@ -6098,7 +6140,8 @@ window.__KB_SEED__ = {
     "抽查",
     "宣讲",
     "信息不合规"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCR-PRB-03": {
    "t": "渠道成本失控",
@@ -6120,7 +6163,8 @@ window.__KB_SEED__ = {
     "招聘费占比",
     "转化率",
     "第三方平台"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCR-PRB-04": {
    "t": "新员工早期流失高",
@@ -6143,7 +6187,8 @@ window.__KB_SEED__ = {
     "过敏",
     "回访",
     "先看现场再签约"
-   ]
+   ],
+   "qc": ""
   },
   "KP-MDR-PRB-03": {
    "t": "班次不固定与工时过长致流失",
@@ -6166,7 +6211,8 @@ window.__KB_SEED__ = {
     "疲劳",
     "排班偏好",
     "离职归因"
-   ]
+   ],
+   "qc": ""
   },
   "KP-MDR-PRB-04": {
    "t": "艰苦岗位招人留人双难",
@@ -6190,7 +6236,8 @@ window.__KB_SEED__ = {
     "偏远",
     "倒班",
     "留人"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCH-PRB-05": {
    "t": "自招率受制于渠道供应商",
@@ -6212,7 +6259,8 @@ window.__KB_SEED__ = {
     "资源圈",
     "校企合作",
     "抬价"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCH-PRB-06": {
    "t": "偏远项目关怀缺失",
@@ -6234,7 +6282,8 @@ window.__KB_SEED__ = {
     "倒班",
     "重工",
     "覆盖盲区"
-   ]
+   ],
+   "qc": ""
   },
   "KP-LGH-PRB-03": {
    "t": "晋升凭资历、无量化标尺",
@@ -6256,7 +6305,8 @@ window.__KB_SEED__ = {
     "双通道",
     "人才盘点",
     "盼头"
-   ]
+   ],
+   "qc": ""
   },
   "KP-LGH-PRB-04": {
    "t": "管理梯队断层",
@@ -6278,7 +6328,8 @@ window.__KB_SEED__ = {
     "晋升评分",
     "延期复评",
     "管理岗精简"
-   ]
+   ],
+   "qc": ""
   },
   "KP-LGP-PRB-03": {
    "t": "设备带病运行、故障复发",
@@ -6301,7 +6352,8 @@ window.__KB_SEED__ = {
     "复盘",
     "巡检标准",
     "销号"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMC-PRB-03": {
    "t": "岗位冗余、人力浪费",
@@ -6324,7 +6376,8 @@ window.__KB_SEED__ = {
     "超产",
     "品质绑定",
     "人力精简"
-   ]
+   ],
+   "qc": ""
   },
   "KP-FMC-PRB-04": {
    "t": "宿舍与劳保成本超支",
@@ -6346,7 +6399,8 @@ window.__KB_SEED__ = {
     "以旧换新",
     "核销",
     "成本超支"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCQ-PRB-03": {
    "t": "高危作业风险管控",
@@ -6369,7 +6423,8 @@ window.__KB_SEED__ = {
     "有限空间",
     "动火票",
     "四级责任制"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCQ-PRB-04": {
    "t": "工伤频发、行为安全缺失",
@@ -6393,7 +6448,8 @@ window.__KB_SEED__ = {
     "色标",
     "安全绩效",
     "隐患闭环"
-   ]
+   ],
+   "qc": ""
   },
   "KP-PCS-PRB-03": {
    "t": "动作浪费与取用低效",
@@ -6415,7 +6471,8 @@ window.__KB_SEED__ = {
     "分类货架",
     "取用效率",
     "ECRS"
-   ]
+   ],
+   "qc": ""
   },
   "KP-TCE-PRB-04": {
    "t": "工艺参数执行不一、返修高",
@@ -6437,7 +6494,8 @@ window.__KB_SEED__ = {
     "评价表",
     "柏拉图",
     "标准电流电压"
-   ]
+   ],
+   "qc": ""
   },
   "KP-MDA-PRB-03": {
    "t": "手工数据处理低效",
@@ -6460,7 +6518,8 @@ window.__KB_SEED__ = {
     "结算",
     "效率",
     "自动化"
-   ]
+   ],
+   "qc": ""
   }
  }
 };
@@ -7220,7 +7279,7 @@ function bumpVer(){
   KB.meta.updated=ymd();
 }
 function paintVer(){
-  var v=$('kbVer'); if(v) v.textContent='知识库 v'+(KB&&KB.meta.ver)+' · '+(KB&&KB.meta.updated);
+  var v=$('kbVer'); if(v) v.textContent='知识库 v'+(KB&&KB.meta.ver);
   try{
     var lg=JSON.parse(localStorage.getItem(LOGS)||'[]');
     if(lg.length&&KB){ /* history kept */ }
@@ -7381,11 +7440,44 @@ var STEPS=[
  {k:'S6',n:'措施与排序'}
 ];
 var pstate=[];
+/* ---- 统一进度（2026-11-30 主人定）：六段条 / 进度环 / 三步条三套进度必须对应；
+   规则 6 步映射 0–90%，AI 增强阶段 90→100% 且随 AI 实际阶段推进 ---- */
+var PROG=-1;
 function paintRail(cur){
-  var r=$('rail'),rn=$('railNames');
-  if(!r) return;
-  r.innerHTML=STEPS.map(function(s,i){ return '<i class="'+(i<cur?'done':(i===cur?'act':''))+'"></i>'; }).join('');
+  var pct=cur<=-1?0:(cur>=6?90:Math.round((cur+1)/7*100));
+  paintProgress(pct,cur);
+}
+function setAIProgress(done,total,label){
+  /* AI 实际进度：done/total 阶段推进（0=起步 90%；100% 只在 aiDone(reportReady) 收尾） */
+  var pct=90;
+  if(done>0&&total>0) pct=90+Math.round(10*Math.min(1,done/total));
+  if(pct>=100) pct=99;
+  paintProgress(pct,6,label);
+}
+function paintProgress(pct,railCur,label){
+  PROG=pct;
+  /* 进度环 */
+  var ring=$('pRing');
+  if(ring){ var C=Math.round(2*Math.PI*26);
+    ring.setAttribute('stroke-dasharray',(C*pct/100).toFixed(1)+' '+C);
+    ring.classList.toggle('ai',pct>=90&&pct<100); }
+  var pn=$('pPct'); if(pn) pn.textContent=pct+'%';
+  var pt=$('pStepTxt');
+  if(pt) pt.textContent=pct<=0?'待开始':(label||(pct>=100?'已完成 · 报告已生成':(pct>=90?'AI 增强分析中…':(railCur!=null&&railCur>=0&&railCur<6?('正在 '+STEPS[railCur].k+' '+STEPS[railCur].n):'分析中'))));
+  /* 六段条 */
+  var r=$('rail');
+  if(r) r.innerHTML=STEPS.map(function(s,i){ return '<i class="'+(i<railCur?'done':(i===railCur?'act':''))+'"></i>'; }).join('');
+  var rn=$('railNames');
   if(rn) rn.innerHTML=STEPS.map(function(s){return '<span>'+s.k+' '+s.n+'</span>';}).join('');
+  /* 三步条：0 待开始 / 1 诊断中 / 2 AI 增强收尾（报告 chip act） / 3 完成 */
+  var bar=$('stepBar');
+  if(bar){ var ph=pct<=0?0:(pct>=100?3:(pct>=90?2:1));
+    var ns=['录入','诊断','报告'],h='';
+    ns.forEach(function(n,i){
+      if(i) h+='<i class="stplink"></i>';
+      h+='<span class="stp'+(i<ph?' done':(i===ph?' act':''))+'"><i>'+(i+1)+'</i>'+n+'</span>';
+    });
+    bar.innerHTML=h; }
 }
 function pLog(tag,txt,cls){
   pstate.push({tag:tag,txt:txt});
@@ -7399,6 +7491,7 @@ function pReset(){
   pstate=[]; var w=$('plog'); if(w) w.innerHTML='';
   var ia=$('idleArt'); if(ia) ia.style.display='none';
   paintRail(-1);
+  treeMode(true);               /* 清空回到未诊断态：右侧恢复四大核心树状图 */
 }
 function pNow(txt){ var n=$('jNow'); if(n) n.textContent=txt; }
 function setPill(txt){ var p=$('pillText'); if(p) p.textContent=txt; }
@@ -8175,8 +8268,12 @@ S1.push('<div class="sec" id="secScore"><h4>模块一 · 项目评分</h4>');
     +'</div>');
   S5.push('</div>');
 
-  /* ---- 依据与落位 ---- */
-  S3.push('<div class="sec" id="secDims"><h4>审查依据（四维子项命中情况）</h4>');
+  /* ---- 依据与落位 ----
+     2026-11-30 主人定：审查依据默认折叠，「点击查看」展开；展开后导出报告才体现，不展开则导出不体现 */
+  S3.push('<details id="secDimsFold" style="margin:14px 0">'
+    +'<summary style="font-size:13.5px;border-left:4px solid #b98f3f;padding-left:9px;margin:8px 0;cursor:pointer;user-select:none">'
+    +'审查依据（四维子项命中情况）· 点击查看 / 收起</summary>');
+  S3.push('<div class="sec" id="secDims">');
 
   (KB.aspects||[]).forEach(function(a){
     if(a.code==='E') return;
@@ -8195,6 +8292,7 @@ S1.push('<div class="sec" id="secScore"><h4>模块一 · 项目评分</h4>');
     S3.push('</tbody></table>');
   });
   S3.push('</div>');
+  S3.push('</details>');
 
     /* 按 KB.layout.report 配置的顺序与开关装配报告模块（管理员可增减排布） */
   var secMap={secScore:S1.join(''),secEval:S5.join(''),secSummary:S2.join(''),secDims:S3.join('')};
@@ -8208,13 +8306,13 @@ T.push('<div class="srcbox">'
 
   T.push('</div>');
   d.innerHTML=T.join('').replace(/color:#(5a6875|8b96a3|7a8593|b98f3f)/g,'color:#111');
-  $('jsonPre').textContent=JSON.stringify(R.json,null,2);
 }
 
 /* ---------------- 主流程 ---------------- */
 function run(){
   KPIDIRTY=false;   /* 任何一次完整诊断都会消化掉待生效标注 */
   pReset();
+  treeMode(false);              /* 进入诊断态：右侧切换为进度环+判定日志（过渡动画） */
   var meta={
     name:($('mName').value||'').trim()||'未命名项目',
     type:$('mType').value, date:$('mDate').value||ymd(),
@@ -8362,14 +8460,39 @@ function run(){
   renderReport();
   renderCover();
   pLog('COVER','覆盖度 '+CV.stat.rate+'%：已覆盖 '+CV.stat.full+' / 待补充 '+CV.stat.gap+'（必须补 '+CV.stat.must+'）/ 不适用 '+CV.stat.na+' / 评分缺数 '+CV.stat.score, CV.stat.must?'warn':'ok');
-  paintRail(6); pNow('完成');
+  paintRail(6);
   setPill('已生成');
+  openBlk('bCover');            /* 2.4：覆盖度检查默认折叠，出结果自动展开 */
   pLog('S6','整改事项 '+F.length+' 项，其中 P0 '+F.filter(function(f){return f.pri==='P0';}).length+' / P1 '+F.filter(function(f){return f.pri==='P1';}).length+' 项；IT 类 '+F.filter(function(f){return f.primary&&f.primary.todo;}).length+' 项标记为「措施待补充」。','ok');
   pLog('TOTAL','Part 合计 '+base+' × K='+(Math.round(K*100)/100)+' + 加分 '+P4+' = '+total+' 分（'+KB.cfg.simTag+'）','ok');
   var rt=$('rptTag'); if(rt) rt.textContent=total+' 分 · '+F.length+' 项待整改';
-  window.scrollTo({top:($('doc').getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'});
+  /* 2.4 修缮（主人 2026-11-30 定）：AI 开启时内置规则完成≠诊断完成——
+     进度环停 90%「AI 分析中」、报告区不展示、不弹速览，AI 融入完成（aiDone 回调）后才 100% 出报告；
+     期间自动滚到页面最上方，方便看到进度环；未开 AI 时直接出报告。 */
+  var aiOn=!!(window.__llm&&window.__llm.cfg&&window.__llm.cfg().on);
+  if(aiOn){
+    ringAI(true);
+    pNow('AI 增强分析中…');
+    var cr=document.getElementById('cardReport'); if(cr) cr.hidden=true;
+    window.scrollTo({top:0,behavior:'smooth'});
+  } else {
+    reportReady();
+  }
   /* 主人 2026-10-27 定：AI 开关开启时，报告生成后自动执行 AI 辅助诊断（不再放散落小按钮） */
   if(window.__llm&&window.__llm.maybeAuto) window.__llm.maybeAuto();
+}
+/* 报告完全就绪（未开 AI：run 完成即调；开 AI：aiDone 回调调）——100%、展示报告区、弹速览、滚到报告 */
+function reportReady(){
+  ringAI(false);
+  var cr=document.getElementById('cardReport'); if(cr) cr.hidden=false;
+  pNow('完成');
+  if(R) showLead(R);            /* 2.4 需求③：领导版速览卡（AI 诊断完成后才给，主人 2026-11-30 定） */
+  var d=$('doc');
+  if(d) window.scrollTo({top:(d.getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'});
+}
+/* 进度环 AI 态（兼容封装，统一走 paintProgress）：busy=true 停 90%「AI 分析中」脉动；false 恢复 100% 完成 */
+function ringAI(busy){
+  paintProgress(busy?90:100,6,busy?'AI 增强分析中…':'已完成 · 报告已生成');
 }
 function ownerOf(s){
   var m=String(s).match(/([\u4e00-\u9fa5]{2,4})(?:负责|牵头|跟进|落实)/);
@@ -8431,6 +8554,10 @@ function exportSeed(){
 }
 function reportHtml(){
   var css=Array.prototype.slice.call(document.styleSheets).length;
+  /* 2026-11-30 主人定：审查依据默认折叠——只有展开状态下导出才体现，否则导出报告不包含该节 */
+  var docEl=$('doc'), clone=docEl.cloneNode(true);
+  var live=$('secDimsFold'), fold=clone.querySelector('#secDimsFold');
+  if(fold&&live&&!live.open) fold.remove();
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>'+esc(R.meta.name)+' 项目运营诊断报告</title>'
    +'<style>body{font-family:"Microsoft YaHei",system-ui,sans-serif;background:#f3efe6;margin:0;padding:24px;color:#1b2430}'
    +'.wrap{max-width:1100px;margin:0 auto;background:#fffdf7;border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.08)}'
@@ -8444,7 +8571,7 @@ function reportHtml(){
    +'.rh{border-bottom:2px solid #1b2430;padding:20px 24px 10px}.who{font-size:12.5px;color:#5a6875;line-height:1.7}'
    +'.srcbox{font-size:11.5px;color:#7a8593;border-top:1px dashed #ddd4c0;margin:16px 24px 0;padding:12px 0 24px;line-height:1.8}'
    +'.in{padding:0 24px 8px}@media print{body{background:#fff;padding:0}.wrap{box-shadow:none}}</style></head><body><div class="wrap">'
-   +$('doc').innerHTML.replace(/<button class="aifix"[\s\S]*?<\/button>/g,'')+'</div></body></html>';
+   +clone.innerHTML.replace(/<button class="aifix"[\s\S]*?<\/button>/g,'')+'</div></body></html>';
 }
 
 /* ---------------- 页面布局（管理员可增减与排布） ---------------- */
@@ -8533,7 +8660,9 @@ function mdVols(){
   var s2='<!--KBVOL:02-->\n# 外包项目运营诊断知识库 · 02 判定与排序规则\n> '+vstamp+'\n\n'
    +'## 客户需求提取信号\n- 信号词：'+ex.need.pat.join('、')+'\n- 落位：'+ex.need.place+'\n\n'
    +'## 项目痛点负面信号\n- 信号词：'+ex.pain.neg.join('、')+'\n- 落位：'+ex.pain.place+'\n\n'
-   +'## 项目亮点成果信号\n- 信号词：'+ex.hl.pos.join('、')+'\n- 落位：'+ex.hl.place+'\n- 亮点门槛：证据≥2条（量化结果/持续机制/可展示/客户表彰）\n\n';
+   +'## 项目亮点成果信号\n- 信号词：'+ex.hl.pos.join('、')+'\n- 落位：'+ex.hl.place+'\n- 亮点门槛：证据≥2条（量化结果/持续机制/可展示/客户表彰）\n'
+   /* 2026-12-01 增量发版：亮点侧量化参考线回写（仅作佐证不改评分），无则不输出 */
+   +(ex.hl.qc?'- 量化参考线（某行业标杆实践·制造业外包，仅作佐证、不改评分）：'+ex.hl.qc+'\n':'')+'\n';
   ['高','中','低'].forEach(function(k){
     s2+='### 紧急度·'+k+'\n- 信号词：'+(pr.urgency[k]||[]).join('、')+'\n\n';
   });
@@ -8610,7 +8739,10 @@ function mdVols(){
      +'- 措施族：'+(a.f||'')+'\n- 分组：'+(a.grp||'—')+'\n- 周期：'+(a.cy||'—')+'\n- 难度：'+(a.df||'—')+'\n'
      +'- 前置：'+((a.pre&&a.pre.length)?a.pre.join('、'):'—')+'\n'
      +'- 触发条件：'+(a.tr||'—')+'\n- 实施步骤：'+(a.st||'—')+'\n- 关键：'+(a.kf||'—')+'\n'
-     +'- 验收：'+(a.ac||'—')+'\n- 不适用：'+(a.na||'—')+'\n\n';
+     +'- 验收：'+(a.ac||'—')+'\n'
+     /* 2026-12-01 增量发版：验收参考线回写（仅作佐证），无则不输出 */
+     +(a.qc?'- 验收参考线（某行业标杆实践·制造业外包，仅作佐证）：'+a.qc+'\n':'')
+     +'- 不适用：'+(a.na||'—')+'\n\n';
   });
   SEC['07']=s7;
   /* 09 判定标准A（好坏判定与措施匹配） */
@@ -8660,6 +8792,8 @@ function mdVols(){
     s8+='### '+k+' '+o.t+'\n'
      +'- 行业：'+(o.ind||'通用')+'\n- 一级维度：'+(o.d1||'')+'\n- 二级维度：'+(o.d2||'')+'\n- 域：'+(o.dom||'')+'\n'
      +'- 问题场景：'+(o.scene||'—')+'\n- 根因：'+(o.root||'—')+'\n'
+     /* 2026-12-01 增量发版：量化对照回写（仅作佐证），无则不输出 */
+     +(o.qc?'- 量化对照（某行业标杆实践·制造业外包，仅作佐证）：'+o.qc+'\n':'')
      +'- 措施组合：'+((o.acts||[]).join('、')||'—')+'\n- 关键词：'+((o.kw||[]).join('、')||'—')+'\n\n';
   });
   SEC['08']=s8;
@@ -8810,6 +8944,9 @@ function applyMd(jobs,errs,done){
         var needPat=grabList('客户需求提取信号'); if(needPat) KB.extract.need.pat=needPat;
         var painPat=grabList('项目痛点负面信号'); if(painPat) KB.extract.pain.neg=painPat;
         var hlPat=grabList('项目亮点成果信号'); if(hlPat) KB.extract.hl.pos=hlPat;
+        /* 2026-12-01 增量发版（主人拍板③）：亮点侧量化参考线（多行缩进续行合并为一行），存 extract.hl.qc，仅作佐证不改评分 */
+        var hlQc=t.match(/## 项目亮点成果信号[\s\S]*?- 量化参考线（[^）]*）：([\s\S]*?)(?=\n\n|\n## |$)/);
+        if(hlQc) KB.extract.hl.qc=hlQc[1].replace(/\n\s*/g,' ').trim();
         ['高','中','低'].forEach(function(k){
           var mm=t.match(new RegExp('### 紧急度·'+k+'[\\s\\S]*?-\\s*信号词：(.*)'));
           if(mm) KB.priority.urgency[k]=splitV(mm[1].split('\n')[0]);
@@ -8945,7 +9082,8 @@ function applyMd(jobs,errs,done){
           var mh=line.match(/^###\s+(ACT-[A-Za-z0-9\-]+)\s*(.*)$/);
           if(mh){ cur={id:mh[1],act:{n:mh[2].trim(),f:'',grp:'',cy:'',df:'',pre:[],tr:'',st:'',kf:'',ac:'',na:''}}; acts.push(cur); return; }
           if(!cur) return;
-          var mm=line.match(/^-\s*(措施族|分组|周期|难度|前置|触发条件|实施步骤|关键|验收|不适用)：(.*)$/);
+          /* 2026-12-01 增量发版（主人拍板③）：白名单加「验收参考线」（字段名后允许括号说明），存 a.qc，仅作佐证不参与评分 */
+          var mm=line.match(/^-\s*(措施族|分组|周期|难度|前置|触发条件|实施步骤|关键|验收参考线|验收|不适用)(?:（[^）]*）)?：(.*)$/);
           if(!mm) return;
           var k=mm[1], v=mm[2].trim();
           if(k==='措施族') cur.act.f=v;
@@ -8957,6 +9095,7 @@ function applyMd(jobs,errs,done){
           else if(k==='实施步骤') cur.act.st=(v==='—'?'':v);
           else if(k==='关键') cur.act.kf=(v==='—'?'':v);
           else if(k==='验收') cur.act.ac=(v==='—'?'':v);
+          else if(k==='验收参考线') cur.act.qc=(v==='—'?'':v);
           else if(k==='不适用') cur.act.na=(v==='—'?'':v);
         });
         if(acts.length>=20){ KB.acts=acts; applied.push('07 措施卡×'+acts.length); }
@@ -8966,9 +9105,10 @@ function applyMd(jobs,errs,done){
         var kp={},ck=null;
         t.split('\n').forEach(function(line){
           var mh=line.match(/^###\s+(KP-[A-Za-z0-9\-]+)\s*(.*)$/);
-          if(mh){ ck=mh[1]; kp[ck]={t:mh[2].trim(),ind:'',d1:'',d2:'',dom:'',scene:'',root:'',acts:[],kw:[]}; return; }
+          if(mh){ ck=mh[1]; kp[ck]={t:mh[2].trim(),ind:'',d1:'',d2:'',dom:'',scene:'',root:'',acts:[],kw:[],qc:''}; return; }
           if(!ck) return;
-          var mm=line.match(/^-\s*(行业|一级维度|二级维度|域|问题场景|根因|措施组合|关键词)：(.*)$/);
+          /* 2026-12-01 增量发版（主人拍板③）：白名单加「量化对照」（字段名后允许括号说明），存 kp.qc，仅作佐证不参与评分 */
+          var mm=line.match(/^-\s*(行业|一级维度|二级维度|域|问题场景|根因|措施组合|关键词|量化对照)(?:（[^）]*）)?：(.*)$/);
           if(!mm) return;
           var k=mm[1], v=mm[2].trim();
           if(k==='行业') kp[ck].ind=v;
@@ -8979,6 +9119,7 @@ function applyMd(jobs,errs,done){
           else if(k==='根因') kp[ck].root=(v==='—'?'':v);
           else if(k==='措施组合') kp[ck].acts=(v==='—'?[]:splitV(v));
           else if(k==='关键词') kp[ck].kw=(v==='—'?[]:splitV(v));
+          else if(k==='量化对照') kp[ck].qc=(v==='—'?'':v);
         });
         var nk=Object.keys(kp).length;
         if(nk>=10){ KB.kp=kp; applied.push('08 知识包×'+nk); }
@@ -10214,12 +10355,12 @@ function clearAll(){
   $('doc').innerHTML='<div class="idle-art">点绿色 ▶ 按钮生成诊断报告后，这里会逐步展开：四维子项命中情况、指标抽取、评分赋分、信息提取、措施收敛、优先级排序。</div>';
   $('jNow').textContent='等待输入'; setPill('待录入'); paintRail(-1);
   var rt=$('rptTag'); if(rt) rt.textContent='';
-  $('jsonBox').style.display='none';
+  var cr2=document.getElementById('cardReport'); if(cr2) cr2.hidden=true;   /* 清空后回到录入态：报告区隐藏 */
 }
 function boot(){
   KB=loadKB(); akMigrate(); retireHints(); if(KBDirty){ saveKB(true); }   /* 旧明文密钥转哈希 + 退役备注清理 */
   buildIndex(); paintVer(); renderKpi(); count();
-  $('kbVer').textContent='v'+KB.meta.ver+' · '+KB.meta.updated;
+  $('kbVer').textContent='知识库 v'+KB.meta.ver;
 
   $('tx').addEventListener('input',count);
   $('tx2').addEventListener('input',count);
@@ -10237,21 +10378,13 @@ function boot(){
   $('btnClear').addEventListener('click',clearAll);
   $('btnGrab').addEventListener('click',grab);
   $('btnKpiClear').addEventListener('click',function(){ KPIV={}; renderKpi(); toast('已清空手工指标，重跑时会重新抓取'); });
+  /* 主人 2026-11-30 定：语音文件转文字入口移到「按下说话」后方（原在英仔抽屉内） */
+  var bsf=$('btnSttFile');
+  if(bsf) bsf.addEventListener('click',function(){ if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick(); else toast('语音模块尚未就绪，请稍候'); });
 
   $('btnDown').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} dl((R.meta.name||'诊断报告')+'_运营诊断报告.html',reportHtml(),'text/html;charset=utf-8'); });
   $('btnPrint').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} window.print(); });
-  $('btnCopy').addEventListener('click',function(){
-    if(!R){toast('请先生成报告');return;}
-    var s=window.getSelection(),r=document.createRange(); r.selectNodeContents($('doc')); s.removeAllRanges(); s.addRange(r);
-    try{ document.execCommand('copy'); toast('报告已复制到剪贴板'); }catch(e){ toast('复制失败，请手动选择'); }
-    s.removeAllRanges();
-  });
-  $('btnCsv').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} dl((R.meta.name||'诊断报告')+'_评分与整改表.csv','\ufeff'+csvOf(),'text/csv;charset=utf-8'); });
-  $('btnJson').addEventListener('click',function(){
-    if(!R){toast('请先生成报告');return;}
-    var b=$('jsonBox'); b.style.display=(b.style.display==='none'||!b.style.display)?'block':'none';
-    if(b.style.display==='block') b.scrollIntoView({behavior:'smooth',block:'nearest'});
-  });
+  /* 主人 2026-11-30 定：复制报告 / 导出评分表 CSV / 查看判定信封 JSON 三项彻底砍掉（btnLead 速览在壳内静态第三位，ensureUI24 绑定） */
 
   $('btnAdmin').addEventListener('click',adminOpen);
   $('btnClose').addEventListener('click',function(){ $('modal').classList.remove('on'); });
@@ -10264,7 +10397,456 @@ function boot(){
   initVoice();
   loadCoverV(); loadCoverX(); applyLayout(); applyHints(); renderCover();
   paintRail(-1);
-  pLog('READY','知识库 v'+KB.meta.ver+' 已装载：'+KB.aspects.map(function(a){return a.code+'('+a.items.length+')';}).join(' ')+'；措施卡 '+IDX.acts.length+' 张。','ok');
+  ensureUI24();                 /* 2.4：三步条 / 进度环 / 折叠 / 领导速览卡骨架 + 四大核心树状图 */
+}
+/* ============ 2.4 UI 增强（主人 2026-11-30 定稿） ============
+   ① UI 混合：录入→诊断→报告三步条 + 次要区块折叠（AI 模型接口 / AI助手 两球不动）
+   ② 进度环（方案B）：放判定过程卡顶部；严禁放右下角（避免与 AI 波动 aiGlow 冲突）
+   ③ 领导版 A4 速览卡（方案A）：run 完成自动弹出；存网页 / 导出 PDF / 存图片 / 转详细报告 / 退出 */
+var NOLEAD='opsdiag.nolead';
+var LEAD_CSS=
+ '.leadCard,.leadCard *{box-sizing:border-box}'+
+ /* 海报化 A4 竖版（主人 2026-11-30 定：A4 比例 210:297；2026-12-01 主人定：深蓝科技风主色调） */
+ '.leadCard{width:min(660px,94vw,calc(88vh * 0.7071));aspect-ratio:210/297;color:#dce8f7;'+
+ 'background:linear-gradient(172deg,#0c2244 0%,#0e2a52 48%,#0a1c38 100%);'+
+ 'border-radius:14px;padding:0 30px 16px;font-size:12.5px;line-height:1.6;overflow-y:auto;scrollbar-width:none;'+
+ 'display:flex;flex-direction:column}'+
+ '.leadCard::-webkit-scrollbar{display:none}'+
+ '#leadOv{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;background:rgba(3,8,16,.8);padding:20px}'+
+ '#leadOv.on{display:flex}'+
+ '#leadOv #leadCard{box-shadow:0 24px 60px rgba(0,0,0,.55);border:1px solid rgba(96,160,255,.35)}'+
+ /* 科技风横幅：深蓝渐变 + 双侧辉光 */
+ '.lpBanner{margin:0 -30px 14px;padding:14px 30px 12px;text-align:center;flex:none;position:relative;'+
+ 'background:linear-gradient(135deg,#0a2f6b 0%,#1153c4 52%,#0b9fd8 100%);border-bottom:1px solid rgba(120,190,255,.4);border-radius:14px 14px 0 0}'+
+ '.lpBanner::after{content:"";position:absolute;inset:0;pointer-events:none;'+
+ 'background:radial-gradient(ellipse at 85% 20%,rgba(120,220,255,.22),transparent 55%),radial-gradient(ellipse at 12% 90%,rgba(60,130,255,.18),transparent 50%)}'+
+ '.lpTag{display:block;width:fit-content;font-size:10.5px;letter-spacing:3px;color:#8fdcff;border:1px solid rgba(130,205,255,.55);border-radius:99px;padding:3px 14px;background:rgba(10,34,70,.55)}'+
+ '.leadCard h1{font-size:19px;margin:9px 0 2px;color:#f2f8ff;letter-spacing:.5px;position:relative;z-index:1}'+
+ '.lpMeta{color:#a9c2e2;font-size:11.5px;margin-bottom:2px;position:relative;z-index:1}'+
+ '.lpMeta2{color:#8fb0d6;font-size:11px;margin-bottom:2px;position:relative;z-index:1}'+
+ '.lpScoreRow{display:flex;gap:16px;align-items:stretch;border:1px solid rgba(96,160,255,.32);border-radius:12px;padding:12px 18px;margin-bottom:12px;'+
+ 'background:linear-gradient(140deg,rgba(23,62,118,.55),rgba(12,34,66,.55));flex-wrap:wrap}'+
+ '.lpScoreBox{display:flex;flex-direction:column;justify-content:center;min-width:100px;text-align:center}'+
+ '.lpScore{font-size:46px;font-weight:700;color:#5fd0ff;line-height:1.05;text-shadow:0 0 18px rgba(95,208,255,.35)}'+
+ '.lpScoreLbl{font-size:11px;color:#a9c2e2;letter-spacing:2px}'+
+ '.lpParts{border-collapse:collapse;font-size:11.5px;flex:1;min-width:280px}'+
+ '.lpParts th,.lpParts td{border:1px solid rgba(96,160,255,.24);padding:5px 8px;text-align:center;background:rgba(9,26,52,.62);color:#cfe0f5}'+
+ '.lpParts th{background:rgba(18,60,120,.8);color:#bfe0ff;font-weight:600}'+
+ '.lpParts td b{color:#5fd0ff}'+
+ '.lpDims{margin:0 0 10px;padding:0 2px}'+
+ '.lpDim{display:flex;align-items:center;gap:10px;margin:6px 0}'+
+ '.lpDimName{width:110px;font-size:12px;color:#e8f1fc;font-weight:600;flex:none}'+
+ '.lpDimTrack{flex:1;height:9px;border-radius:99px;background:rgba(96,160,255,.16);overflow:hidden}'+
+ '.lpDimTrack i{display:block;height:100%;background:linear-gradient(90deg,#2f7bff,#5fd0ff);border-radius:99px}'+
+ '.lpDimVal{width:76px;text-align:right;font-size:11.5px;color:#a9c2e2;flex:none}'+
+ '.lpFixT{font-size:13px;font-weight:700;color:#eaf3ff;margin:2px 0 5px;display:flex;align-items:center;gap:8px}'+
+ '.lpFixT::before{content:"";width:14px;height:3px;border-radius:99px;background:linear-gradient(90deg,#2f7bff,#5fd0ff)}'+
+ '.lpFix{margin:0;padding-left:20px;font-size:12px;color:#cfe0f5}'+
+ '.lpFix li{margin:4px 0}'+
+ '.lpPri{display:inline-block;font-size:10.5px;font-weight:700;color:#fff;background:#e2563f;border-radius:6px;padding:1px 7px;margin-right:6px}'+
+ '.lpFoot{margin-top:auto;text-align:center;font-size:10.5px;color:#8fa6c4;border-top:1px dashed rgba(96,160,255,.3);padding-top:7px;flex:none}'+
+ '.leadOpt{font-size:11.5px;color:#a9c2e2;margin-top:10px;flex:none}'+
+ '.leadOpt label{display:flex;align-items:center;gap:6px;cursor:pointer}'+
+ '.leadBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;flex:none}'+
+ /* 按钮：深蓝浮层上亮字深底（导出图片时按钮行隐藏，海报干净） */
+ '.leadBtns .btn{color:#dce8f7;border:1px solid rgba(120,170,240,.45);background:rgba(14,36,70,.9);padding:6px 12px;font-size:12px}'+
+ '.leadBtns .btn:hover{border-color:#5fd0ff;color:#5fd0ff}'+
+ '.leadBtns .btn.ghost{color:#8fa6c4;background:rgba(14,36,70,.6);border-color:rgba(120,170,240,.25)}'+
+ '.leadBtns .btn.gold{color:#06251c;border-color:transparent;background:linear-gradient(135deg,#57e6c0,#8ff2d9)}';
+var PRINT_CSS=
+ '@media print{'+
+ 'body.leadPrint{background:#fff}'+
+ 'body.leadPrint>*:not(#leadOv){display:none!important}'+
+ 'body.leadPrint #leadOv{position:static;display:block;padding:0;background:#fff}'+
+ 'body.leadPrint #leadOv #leadCard{box-shadow:none;width:100%;max-width:none;aspect-ratio:auto;overflow:visible;padding:0 10px}'+
+ /* 打印走浅色版：深蓝底浏览器默认不打印背景，强制浅色重映射保证 PDF 可读 */
+ 'body.leadPrint #leadOv #leadCard{background:#fff!important;color:#1c2733}'+
+ 'body.leadPrint .leadCard h1{color:#111}body.leadPrint .lpMeta,body.leadPrint .lpMeta2{color:#4a5563}'+
+ 'body.leadPrint .lpBanner{background:#e8f1fc!important}body.leadPrint .lpBanner::after{display:none}'+
+ 'body.leadPrint .lpTag{color:#1153c4;border-color:#9cc4f0;background:#fff}'+
+ 'body.leadPrint .lpScore{color:#1153c4;text-shadow:none}body.leadPrint .lpScoreLbl,body.leadPrint .lpDimVal{color:#4a5563}'+
+ 'body.leadPrint .lpParts th{background:#e4edf8;color:#173a63}body.leadPrint .lpParts td{background:#fff;color:#1c2733}'+
+ 'body.leadPrint .lpParts th,body.leadPrint .lpParts td{border-color:#c4d4e6}'+
+ 'body.leadPrint .lpDimName,body.leadPrint .lpFixT{color:#111}body.leadPrint .lpFix{color:#222}'+
+ 'body.leadPrint .lpDimTrack{background:#e5ecf5}body.leadPrint .lpDimTrack i{background:#2f7bff}'+
+ 'body.leadPrint .lpFoot{color:#666;border-color:#c4d4e6}'+
+ '.leadBtns,.leadOpt{display:none!important}}';
+function makeFold(id,open){
+  var blk=$(id); if(!blk||blk.dataset.folded) return;
+  var h=blk.querySelector('h2'); if(!h) return;
+  blk.dataset.folded='1';
+  var body=document.createElement('div'); body.className='blkBody';
+  while(h.nextSibling) body.appendChild(h.nextSibling);
+  blk.appendChild(body);
+  h.classList.add('blkFold');
+  function set(o){ body.style.display=o?'':'none'; h.classList.toggle('closed',!o); }
+  set(open);
+  h.addEventListener('click',function(){ set(body.style.display==='none'); });
+}
+function openBlk(id){
+  var blk=$(id); if(!blk) return;
+  var b=blk.querySelector('.blkBody'); if(b) b.style.display='';
+  var h=blk.querySelector('h2'); if(h) h.classList.remove('closed');
+}
+/* 2026-11-30 主人定：进度统一由 paintProgress 驱动（paintRail / setAIProgress 两个入口），
+   ringPaint / stepPaint 保留为兼容薄封装 */
+function ringPaint(cur){ paintRail(cur); }
+function stepPaint(cur){ paintRail(cur); }
+function ensureUI24(){
+  if($('stepBar')) return;
+  var st=document.createElement('style'); st.id='st24';
+  st.textContent='#stepBar{display:flex;align-items:center;gap:8px;margin:10px 0 2px;flex-wrap:wrap}'+
+    '#stepBar .stp{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.04)}'+
+    '#stepBar .stp i{font-style:normal;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;font-size:10.5px;background:rgba(255,255,255,.08);color:var(--text)}'+
+    '#stepBar .stp.act{color:var(--gold2);border-color:var(--gold)}#stepBar .stp.act i{background:var(--gold);color:#1b2430}'+
+    '#stepBar .stp.done{color:var(--teal)}#stepBar .stp.done i{background:var(--teal);color:#06231e}'+
+    '#stepBar .stplink{width:22px;height:1px;background:var(--line);display:inline-block}'+
+    '.blkFold{cursor:pointer;user-select:none}.blkFold:hover{color:var(--gold2)}'+
+    '.blkFold::after{content:"收起 ▴";font-size:11px;color:var(--muted);font-weight:400;margin-left:8px}'+
+    '.blkFold.closed::after{content:"展开 ▾"}'+
+    '#pRingWrap{display:flex;align-items:center;gap:12px;margin:2px 0 12px}'+
+    '#pRingWrap svg{flex:none}#pRingBg{fill:none;stroke:rgba(255,255,255,.08);stroke-width:6}'+
+    '#pRing{fill:none;stroke:var(--gold);stroke-width:6;stroke-linecap:round;transition:stroke-dasharray .4s}'+
+    '#pPct{fill:var(--gold2);font-size:13px;font-weight:600}'+
+    '#pStepTxt{font-size:12.5px;color:var(--muted)}'+
+    /* ---- 核心竞争力框架树状图（未诊断态右侧展示；真·树：主干+分支+叶子连线） ---- */
+    '#coreTree{position:relative;border:1px solid var(--line);border-radius:14px;padding:13px 14px 8px;overflow:auto;'+
+    'max-height:660px;transition:max-height .5s ease,opacity .45s ease,transform .45s ease,border-width .45s,padding .45s;'+
+    'background:linear-gradient(to top,rgba(79,240,210,.10),rgba(232,197,132,.06) 42%,rgba(126,179,255,.05))}'+
+    '#coreTree::after{content:"";position:absolute;left:0;right:0;bottom:0;height:64px;pointer-events:none;'+
+    'background:linear-gradient(to top,rgba(79,240,210,.16),transparent)}'+
+    '#coreTree.off{max-height:0;opacity:0;transform:translateY(-10px);padding-top:0;padding-bottom:0;border-width:0;pointer-events:none}'+
+    '.ctRoot{display:block;width:fit-content;font-size:12.5px;font-weight:700;color:#061018;'+
+    'background:linear-gradient(135deg,#e8c584,#f6e2b8);border-radius:10px;padding:5px 13px;position:relative;z-index:1}'+
+    '.ctRoot::after{content:"";position:absolute;left:7px;top:100%;height:9px;border-left:1px solid rgba(232,197,132,.6)}'+
+    '.ctBranch{position:relative;padding-left:18px}'+
+    '.ctBranch::before{content:"";position:absolute;left:0;top:0;height:100%;border-left:1px solid rgba(232,197,132,.55)}'+
+    '.ctBranch:last-child::before{height:24px}'+
+    '.ctFold{list-style:none;margin:0;padding:0}'+
+    '.ctFold>summary{list-style:none;cursor:pointer;user-select:none}'+
+    '.ctFold>summary::-webkit-details-marker{display:none}'+
+    '.ctDim{position:relative;display:flex;align-items:baseline;gap:8px;padding:4px 11px;margin:3px 0 0;'+
+    'border:1px solid rgba(232,197,132,.30);border-radius:10px;background:rgba(232,197,132,.08);z-index:1}'+
+    '.ctDim::before{content:"";position:absolute;left:-18px;top:50%;width:18px;border-top:1px solid rgba(232,197,132,.55)}'+
+    '.ctDim::after{content:"";position:absolute;left:-19px;top:50%;width:5px;height:5px;border-radius:50%;'+
+    'background:#e8c584;transform:translate(-50%,-50%)}'+
+    '.ctDim b{font-size:12.5px;color:var(--gold2);font-weight:600}'+
+    '.ctDim b::before{content:"▸";color:var(--gold);font-size:10px;margin-right:6px;display:inline-block;transition:transform .2s}'+
+    '.ctFold[open] .ctDim b::before{transform:rotate(90deg)}'+
+    '.ctDim i{font-style:normal;font-size:10.5px;color:var(--muted);margin-left:auto;flex:none}'+
+    '.ctLeaves{padding-left:14px;margin-bottom:1px}'+
+    /* 2026-12-01 主人定：二级维度这一层也要能往下点——原生 details 折叠，展开显示该维度已有的说明（不新增内容） */
+    '.ctLeafFold{position:relative;list-style:none;margin:0;padding:0}'+
+    '.ctLeafFold>summary{list-style:none;cursor:pointer;user-select:none}'+
+    '.ctLeafFold>summary::-webkit-details-marker{display:none}'+
+    '.ctLeafFold::before{content:"";position:absolute;left:0;top:0;height:100%;border-left:1px solid rgba(126,179,255,.45)}'+
+    '.ctLeafFold:last-child::before{height:10px}'+
+    '.ctLeaf{position:relative;font-size:11.5px;color:var(--text);padding:1px 0 1px 14px;z-index:1}'+
+    '.ctLeaf::after{content:"";position:absolute;left:0;top:50%;width:14px;border-top:1px solid rgba(126,179,255,.45)}'+
+    '.ctDot{position:absolute;left:12px;top:50%;width:4px;height:4px;border-radius:50%;background:#7eb3ff;transform:translate(-50%,-50%)}'+
+    '.ctLeaf b{font-weight:500}'+
+    '.ctLeaf b::before{content:"▸";color:#7eb3ff;font-size:9px;margin-right:5px;display:inline-block;transition:transform .2s}'+
+    '.ctLeafFold[open] .ctLeaf b::before{transform:rotate(90deg)}'+
+    '.ctLeaf em{font-style:normal;font-size:10.5px;color:var(--muted);margin-left:6px}'+
+    '.ctLeafDesc{margin:3px 0 7px 14px;padding:6px 10px;font-size:10.5px;line-height:1.55;color:var(--muted);'+
+    'background:rgba(126,179,255,.07);border-left:2px solid rgba(126,179,255,.4);border-radius:0 8px 8px 0;position:relative;z-index:1}'+
+    /* 2026-12-01 主人定：三级展开展示《项目执行与考核范围》原文编号列表 */
+    '.ctLeafTitle{font-size:9.5px;font-weight:600;color:#7eb3ff;letter-spacing:.5px;margin-bottom:3px}'+
+    '.ctScope{margin:2px 0 0;padding-left:17px;list-style:decimal outside}'+
+    '.ctScope li{margin:1.5px 0;font-size:10px;line-height:1.5;color:var(--muted)}'+
+    '.ctScope li::marker{color:#7eb3ff;font-weight:600}'+
+    '#pRingWrap,#plog{transition:opacity .4s ease,transform .4s ease}'+
+    '#pRingWrap.off{opacity:0;transform:translateY(8px);pointer-events:none}'+
+    '#plog.off{display:none}'+
+    '#pRing.ai{animation:pulse 1.4s infinite}'+
+    LEAD_CSS+PRINT_CSS;
+  document.head.appendChild(st);
+  /* 三步条：journey 之后 */
+  var jy=document.querySelector('.journey');
+  if(jy&&!$('stepBar')){
+    var sb=document.createElement('div'); sb.id='stepBar';
+    jy.parentNode.insertBefore(sb,jy.nextSibling);
+  }
+  /* 进度环：判定过程卡顶部（h2 之后），严禁右下角 */
+  var bp=$('bProc');
+  if(bp&&!$('pRingWrap')){
+    var rw=document.createElement('div'); rw.id='pRingWrap';
+    rw.innerHTML='<svg viewBox="0 0 64 64" width="58" height="58" role="img" aria-label="诊断进度">'+
+      '<circle id="pRingBg" cx="32" cy="32" r="26"/>'+
+      '<circle id="pRing" cx="32" cy="32" r="26" transform="rotate(-90 32 32)" stroke-dasharray="0 999"/>'+
+      '<text id="pPct" x="32" y="36" text-anchor="middle">0%</text></svg>'+
+      '<div id="pStepTxt">待开始</div>';
+    var h2=bp.querySelector('h2');
+    if(h2&&h2.parentNode===bp) bp.insertBefore(rw,h2.nextSibling); else bp.insertBefore(rw,bp.firstChild);
+  }
+  /* 折叠：补充信息 / 覆盖度检查（关键指标本就是 details） */
+  makeFold('bSupp',false); makeFold('bCover',false);
+  /* 领导速览卡浮层骨架 */
+  if(!$('leadOv')){
+    var ov=document.createElement('div'); ov.id='leadOv';
+    ov.innerHTML='<div id="leadCard" class="leadCard"></div>';
+    document.body.appendChild(ov);
+  }
+  /* 报告工具栏「速览」按钮：壳内静态第三位，这里只绑事件 */
+  var lb=$('btnLead');
+  if(lb&&!lb.dataset.bound){
+    lb.dataset.bound='1';
+    lb.addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} showLead(R,true); });
+  }
+  /* ---- 核心竞争力框架分级树（未诊断态右侧展示，2026-11-30 主人定） ----
+     数据来源：《00-核心竞争力打造流程》首页框架（4 大维度 + 20 二级维度 + 权重），
+     标题上移到判定过程卡 h2 行、树内不再放说明文字；非评分项、不含具体项目数据 */
+  if(!$('coreTree')){
+    /* 2026-12-01 主人纠正：三级展开显示 Excel《00-核心竞争力打造流程》Sheet1
+       E 列「项目执行与考核范围」原文逐条编号，不是知识库卷01的审查要点。
+       逐字来源：_kb_intake/00-核心竞争力打造流程_全文转写.md §二 主框架表（E 列，行 5–21）；
+       序号由 ol 生成、条目仅去掉原文「1、」前缀与末尾「；」以外的部分一律不改，零编造。
+       行 21 加分项原文三条合写，按二级维度拆为 风险预防 / 项目创新 / 客户表彰 各一条。 */
+    var CORE=[
+      {n:'极致的现场管理（SQCDV+α）', w:'35', d:'用最专业的业务能力，打造极致的现场，给现场最佳的外包管理体验',
+       kids:[['安全管理（Safety）','全面细致、分层设计；将安全要求融入常态化管理',[
+         '安全制度体系建设、安全管理组织架构设定；','定期安全教育、安全培训；','现场日常安全巡查与点检；',
+         '现场安全风险评估、排查与应急预案设定；','自主实施或配合客户进行安全演练；','客户安全管理KPI指标达成；']],
+             ['品质管理（Quality）','以近乎苛责的态度对待每一个质量要求，让每一个动作标准、每一件产品达标',[
+         '（生产）质量目标设定；','（生产）质量过程控制、（生产）质量异常处理；','（生产）客诉处理、（生产）质量问题改善；',
+         '（运营服务）质量沟通、（运营服务）质量客户评价；','客户质量目标达成、质量要求KPI达成；']],
+             ['成本管理（Cost）','用最精细的成本管理，为每一分投入创造价值',[
+         '项目成本规划、项目预算管理；','项目运营成本过程控制；','生产效率提升，产能提升，人均产值提升；',
+         '内部管理效率提升、管理成本降低；','定期成本分析、成本决算复盘；']],
+             ['交付管理（Delivery）','100%极速响应、100%交付达成',[
+         '明确客户交付验收标准、交付目标设定；','交付进度管控；','交付未达成应急预案；',
+         '客户（产品）交付目标达成、交付KPI达成；']],
+             ['目视化管理（Visual）','好的管理，一眼可见',[
+         '项目标准管理制度搭建、标准化管理台账；','现场运营公告看板、现场运营数据（状态）看板；',
+         '现场5S、生产作业环境管理；','员工工作状态、仪容仪表管理，良好精神风貌；']],
+             ['精益服务（α）','永远为 1% 的进步努力',[
+         '（生产）现场持续精益改善；','运营流程改善，服务流程改善；','开展项目全员参与的改善活动；','承担客户赋予的更多管理职责；']]]},
+      {n:'无敌的外包铁军（HEART+Δ）', w:'35', d:'以最走心的人文关怀，搭建无敌的铁军，给员工家一般的温暖',
+       kids:[['人文关怀（Humanistic Care）','好的团队，从走心的关怀开始',[
+         '日常员工关系维护、走心员工关怀；','组织特色员工活动；','集体住宿员工生活关怀、基层核心员工生活关怀；',
+         '定期员工家访、员工情况深度了解；','设置项目关怀基金，员工家庭、生活重大变故关怀；']],
+             ['教育训练（Education & Training）','不仅做筛选，还要做培养，让优秀的员工从项目上成长',[
+         '员工入职培训，三级教育培训；','配合客户完成指定培训；','风险、安全、质量等定期预防性教育；',
+         '在岗技能培训，多能工培养；','为员工提供职业教育、学历深造机会；']],
+             ['纪律规范（Attitude）','立得住规矩、守得住底线，用高素养赢得信赖',[
+         '项目员工手册制定；','员工纪律规范，员工权益定期教育宣导；','员工现场工作纪律管理；',
+         '反腐败反贿赂、个人职业操守、道德行为规范定期教育；']],
+             ['薪酬福利（Reward & Salary）','准时、准确、有特色，让员工有安家的底气与成长的动力',[
+         '创造条件实施阶梯薪资、弹性薪资；','实施员工绩效考核，实施绩效薪酬体系；','特色、走心员工福利；精选节假日福利；',
+         '定期开展评优表彰并发放激励；']],
+             ['团队建设（Team Building）','拒绝内耗、团队向心，以文化建设团队',[
+         '团队组织架构搭建、岗位职责明确；','团队文化建设、团队融合；','集团文化在项目中贯彻；',
+         '定期团队内部会议（日会、周会、月会、交接班会）；']],
+             ['职业晋升（Δ）','好的工作不止有钱，也有前途',[
+         '员工管理能力针对性培养；','提供基层员工至班组长晋升机会；','定期考察班组长管理能力，晋升管理层；',
+         '基层管理干部项目间调动、交叉学习；']]]},
+      {n:'卓越的招聘交付', w:'20', d:'用最高效的多元招聘，提供卓越的交付，让项目保持优秀的竞争力',
+       kids:[['自招能力','最可靠的供应商，是团队自己',[
+         '建立项目人才库、项目员工（离职）蓄水池；','自招团队培训与能力提升；','创新招聘形式；']],
+             ['招聘成本','将招聘视为生产的一环，永远可以精益求精',[
+         '招聘成本控制目标设定；','定期招聘成本复盘；','招聘降本措施落实；','招聘供应渠道管理，优胜劣汰；']],
+             ['招聘速度','标准、规范、有温度，把经验写进流程',[
+         '制定客户招聘需求响应与派单机制；','标准招聘SOP；','渠道、院校供应商定期维护；',
+         '客户（招聘）交付目标达成、招聘速度相关KPI达成；']]]},
+      {n:'领先的IT系统', w:'10', d:'用最前沿的数字化工具，借助领先的系统，赋能项目快而精的管理',
+       kids:[['数据闭环','用数智化重塑数据体系，让管理更科学（未达标则评星一票否决）',[
+         '完全落实集团IT功能部署要求（考勤、电子签等）；','系统与数据操作及时、完整、准确，达成数据闭环；']]]},
+      {n:'其他加分项', w:'5', d:'运营中的额外贡献',
+       kids:[['风险预防','发现经营风险，避免更大损失',[
+         '风险预防：在项目运营中发现客户经营风险，避免公司遭受更大损失；']],
+             ['项目创新','总结运用创新性的工具方法、流程制度、政策机制',[
+         '项目创新：在运营中总结运用创新性的工具方法、流程制度、政策机制等；']],
+             ['客户表彰','获得书面表彰或供应商评价奖项/奖牌',[
+         '客户表彰：运营期间获得客户书面表彰，或客户供应商评价奖项/奖牌；']]]}
+    ];
+    var ct=document.createElement('div'); ct.id='coreTree';
+    var h='<div class="ctRoot">核心竞争力体系</div>';
+    h+='<div class="ctTreeWrap">';
+    CORE.forEach(function(c){
+      /* 2026-12-01 主人定：默认收起，点击一级维度展开下一级（details 原生折叠，保留树形连线） */
+      h+='<div class="ctBranch"><details class="ctFold"><summary class="ctDim" title="'+esc(c.d)+'"><b>'+esc(c.n)+'</b><i>权重 '+esc(c.w)+' · '+c.kids.length+' 项</i></summary>'
+        +'<div class="ctLeaves">';
+    c.kids.forEach(function(k){
+      var scope=k[2]||[], body;
+      if(scope.length){
+        body='<div class="ctLeafTitle">项目执行与考核范围</div><ol class="ctScope">'
+          +scope.map(function(s){ return '<li>'+esc(s)+'</li>'; }).join('')+'</ol>';
+      } else body=esc(k[1]);   /* 降级：无考核范围原文时显示框架首页二级理念 */
+      h+='<details class="ctLeafFold"><summary class="ctLeaf"><i class="ctDot"></i><b>'+esc(k[0])+'</b></summary>'
+        +'<div class="ctLeafDesc">'+body+'</div></details>';
+    });
+      h+='</div></details></div>';
+    });
+    h+='</div>';
+    h+='<div style="font-size:10.5px;color:var(--muted);padding:5px 2px 2px;line-height:1.55;position:relative;z-index:1">'
+      +'关键数据指标：客户满意度 / 客户考核KPI达成 / 员工满意度 / 离职率 / 内荐率 / 项目自招率 / 招聘费占比<br/>'
+      +'一票否决：数据闭环执行缺失 · 发生严重风控事件 · 反腐审计不合格</div>';
+    ct.innerHTML=h;
+    var bp2=$('bProc');
+    var h22=bp2&&bp2.querySelector('h2');
+    if(bp2&&h22) bp2.insertBefore(ct,h22.nextSibling); else if(bp2) bp2.insertBefore(ct,bp2.firstChild);
+  }
+  treeMode(true);               /* 初始为未诊断态：树状图展示 */
+  paintRail(-1);
+}
+/* 未诊断 ↔ 诊断中 右侧内容切换（过渡动画自然：树状图 max-height 收起 + 渐隐）
+   标题联动（2026-11-30 主人定）：未诊断显示「核心竞争力四大维度」，开始诊断切回「判定过程」 */
+function treeMode(idle){
+  var ct=$('coreTree'), pw=$('pRingWrap'), pl=$('plog'), ia=$('idleArt');
+  if(ct){ ct.classList.toggle('off',!idle); }
+  if(pw){ pw.classList.toggle('off',idle); }
+  if(pl){ pl.classList.toggle('off',idle); }
+  if(ia) ia.style.display='none';   /* 空态指引文字由树状图取代 */
+  var bp=$('bProc'), h2=bp&&bp.querySelector('h2');
+  /* 2026-12-01 主人定：标题右侧小字删除，两态都只留纯标题 */
+  if(h2) h2.innerHTML=idle?'核心竞争力四大维度':'判定过程';
+}
+/* ---- 领导版 A4 速览卡 ---- */
+function leadAgg(R){
+  var kb=(window.__diag&&window.__diag.getKB)?window.__diag.getKB():{};
+  var names={}; (kb.aspects||[]).forEach(function(a){ names[a.code]=a.name; });
+  var agg={},order=[];
+  (R.score.rows||[]).forEach(function(o){
+    var code=(o.row&&o.row.aspect)||'—';
+    if(!agg[code]){ agg[code]={g:0,m:0}; order.push(code); }
+    if(o.state==='NA') return;
+    agg[code].g+=(o.got||0); agg[code].m+=(o.row.max||0);
+  });
+  return order.map(function(c){ return {code:c,name:names[c]||c,g:Math.round(agg[c].g*10)/10,m:Math.round(agg[c].m*10)/10}; });
+}
+function leadInner(R){
+  var m=R.meta||{};
+  var P=R.parts||{};
+  var base=Math.round(((P.P1||0)+(P.P2||0)+(P.P3||0))*100)/100;
+  var dims=leadAgg(R);
+  var fx=(R.fixes||[]).slice(0,3);
+  /* 亮点 TOP3（2026-11-30 主人定：速览卡增加亮点描述）；R.hl 为门槛判定后的亮点候选 */
+  var hls=(R.hl||[]).filter(function(x){return x.level==='亮点'||x.level==='阶段性成效';}).slice(0,3);
+  var h='';
+  /* 海报头：横幅（标签靠左，文案改「诊断速览」——2026-11-30 主人定） */
+  h+='<div class="lpBanner"><div class="lpTag">诊断速览</div>';
+  h+='<h1>'+esc(m.name||'未命名项目')+'</h1>';
+  var metaBits=[];
+  if(m.type&&m.type!=='—') metaBits.push('管理形态 '+m.type);
+  if(m.head&&m.head!=='—') metaBits.push('人数 '+m.head);
+  if(m.date) metaBits.push('评分日期 '+m.date);
+  /* 2026-12-01 主人定：元信息拆两行——第一行 管理形态/人数/评分日期，「配置 …」单起一行；空值（—）不占位 */
+  h+='<div class="lpMeta">'+esc(metaBits.join(' · ')||'')+'</div>';
+  if(m.conf&&m.conf!=='—') h+='<div class="lpMeta2">'+esc('配置 '+m.conf)+'</div>';
+  h+='</div>';
+  h+='<div class="lpScoreRow">'+
+     '<div class="lpScoreBox"><span class="lpScore">'+R.total+'</span><span class="lpScoreLbl">综合得分</span></div>'+
+     /* 2026-12-01 主人定：Part.1/2/3 直接写中文名（关键指标/现场查验/满意度评价） */
+     '<table class="lpParts"><tr><th>关键指标</th><th>现场查验</th><th>满意度评价</th><th>合计</th><th>系数 K</th><th>加分</th><th>总分</th></tr>'+
+     '<tr><td>'+P.P1+'</td><td>'+P.P2+'</td><td>'+P.P3+'</td><td>'+base+'</td><td>× '+R.K+'</td><td>+'+P.P4+'</td><td><b>'+R.total+'</b></td></tr></table>'+
+     '</div>';
+  h+='<div class="lpDims">'+dims.map(function(d){
+    var p=d.m?Math.round(d.g/d.m*100):0;
+    return '<div class="lpDim"><span class="lpDimName">'+esc(d.name||d.code)+'</span>'+
+      '<span class="lpDimTrack"><i style="width:'+p+'%"></i></span>'+
+      '<span class="lpDimVal">'+d.g+' / '+d.m+'</span></div>';
+  }).join('')+'</div>';
+  if(hls.length){
+    h+='<div class="lpFixT">亮点 TOP '+hls.length+'</div><ol class="lpFix lpHl">';
+    hls.forEach(function(x){
+      h+='<li>'+esc(String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,''))+'</li>';
+    });
+    h+='</ol>';
+  }
+  if(fx.length){
+    h+='<div class="lpFixT">重点整改 TOP '+fx.length+'</div><ol class="lpFix">';
+    fx.forEach(function(f){
+      var actn=(f.primary&&f.primary.todo)?'措施待补充':((f.primary&&f.primary.act&&f.primary.act.act&&f.primary.act.act.n)?f.primary.act.act.n:'');
+      h+='<li><span class="lpPri">'+esc(f.pri||'')+'</span>'+esc(f.thing||'')+(actn?(' —— 措施：'+esc(actn)):'')+'</li>';
+    });
+    h+='</ol>';
+  }
+  h+='<div class="lpFoot">AI运营专家智能体 · 详细判定过程与整改清单见完整报告</div>';
+  return h;
+}
+function leadDocHtml(R){
+  var m=R.meta||{};
+  var nm=(m.name||'诊断报告')+'_领导速览';
+  return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<title>'+esc(nm)+'</title><style>body{background:#0b1e3a;margin:0;padding:24px;display:flex;justify-content:center}'+LEAD_CSS+'</style></head>'+
+    '<body><div class="leadCard">'+leadInner(R)+'</div></body></html>';
+}
+function loadH2C(ok,fail){
+  if(window.html2canvas) return ok();
+  var s=document.createElement('script');
+  s.src='https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+  s.onload=ok; s.onerror=fail;
+  document.head.appendChild(s);
+}
+function leadImg(R){
+  loadH2C(function(){
+    var card=$('leadCard');
+    /* 2026-12-01 主人定：导出图片不完整修缮——卡片为 A4 比例 + 内部滚动，内容超高时
+       html2canvas 只截到可视区（顶部横幅被滚出）。截图前临时解除高度约束并归零滚动，
+       隐藏选项/按钮行使海报干净，截完立即恢复现场 */
+    var bak={ar:card.style.aspectRatio,h:card.style.height,mh:card.style.maxHeight,ov:card.style.overflow};
+    card.style.aspectRatio='auto'; card.style.height='auto'; card.style.maxHeight='none'; card.style.overflow='visible';
+    card.scrollTop=0;
+    var opt=card.querySelector('.leadOpt'), btns=card.querySelector('.leadBtns');
+    if(opt) opt.style.display='none';
+    if(btns) btns.style.display='none';
+    var restore=function(){
+      card.style.aspectRatio=bak.ar; card.style.height=bak.h; card.style.maxHeight=bak.mh; card.style.overflow=bak.ov;
+      if(opt) opt.style.display='';
+      if(btns) btns.style.display='';
+    };
+    window.html2canvas(card,{scale:2,backgroundColor:'#0b1e3a'}).then(function(cv){
+      restore();
+      cv.toBlob(function(b){
+        if(!b){ toast('图片生成失败，可改用「导出 PDF」'); return; }
+        var a=document.createElement('a');
+        a.href=URL.createObjectURL(b);
+        a.download=(R.meta.name||'诊断报告')+'_领导速览.png';
+        a.click();
+        setTimeout(function(){ URL.revokeObjectURL(a.href); },3000);
+        toast('速览卡图片已保存');
+      },'image/png');
+    },function(){
+      restore();
+      toast('图片渲染失败，可改用「导出 PDF」');
+    });
+  },function(){
+    toast('图片组件加载失败（网络受限），可改用「导出 PDF」');
+  });
+}
+function showLead(R,force){
+  if(!R) return;
+  if(!force&&localStorage.getItem(NOLEAD)){ toast('领导速览已设为不自动弹出，可点报告工具栏「速览」再次打开'); return; }
+  var ov=$('leadOv'); if(!ov) return;
+  var card=$('leadCard'); if(!card) return;
+  card.innerHTML=leadInner(R)+
+    '<div class="leadOpt"><label><input type="checkbox" id="leadNoMore" '+(localStorage.getItem(NOLEAD)?'checked':'')+' style="width:auto" /> 下次生成后不再自动弹出</label></div>'+
+    '<div class="leadBtns">'+
+    '<button class="btn gold" id="leadHtml" type="button">存网页</button>'+
+    '<button class="btn" id="leadPdf" type="button">导出 PDF</button>'+
+    '<button class="btn" id="leadImg2" type="button">存图片</button>'+
+    '<button class="btn" id="leadDetail" type="button">转详细报告</button>'+
+    '<button class="btn ghost" id="leadClose" type="button">退出</button>'+
+    '</div>';
+  ov.classList.add('on');
+  $('leadNoMore').addEventListener('change',function(){
+    if(this.checked) localStorage.setItem(NOLEAD,'1'); else localStorage.removeItem(NOLEAD);
+  });
+  $('leadClose').onclick=function(){ ov.classList.remove('on'); document.body.classList.remove('leadPrint'); };
+  $('leadDetail').onclick=function(){
+    ov.classList.remove('on');
+    var d=$('doc');
+    if(d) window.scrollTo({top:(d.getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'});
+  };
+  $('leadHtml').onclick=function(){ dl((R.meta.name||'诊断报告')+'_领导速览.html',leadDocHtml(R),'text/html;charset=utf-8'); };
+  $('leadPdf').onclick=function(){
+    document.body.classList.add('leadPrint');
+    var done=function(){ document.body.classList.remove('leadPrint'); window.removeEventListener('afterprint',done); };
+    window.addEventListener('afterprint',done);
+    window.print();
+    setTimeout(done,1500);
+  };
+  $('leadImg2').onclick=function(){ leadImg(R); };
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
 window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},mdVols:mdVols,applyMd:applyMd,applyLayout:applyLayout,reportHtml:reportHtml,
@@ -10274,6 +10856,8 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
   judge:judge,methodsFor:methodsFor,scanRedFlags:scanRedFlags,buildEvals:buildEvals,
   /* 2026-10-27 新增：供 AI 增强模块（05_llm.js）调用的接口 */
   toast:toast,esc:esc,renderCover:renderCover,
+  aiDone:reportReady,           /* 2.4：AI 融入完成/失败回调 → 环 100%、展示报告、弹速览（主人 2026-11-30 定） */
+  aiProgress:setAIProgress,     /* 2026-11-30 主人定：AI 实际进度回传（90→99% 随阶段推进），与规则进度对应 */
   cover:function(){return CV;},coverRows:function(){return CV?CV.rows:[];},coverX:function(){return COVERX;},
   coverXSet:function(k,v){ if(v) COVERX[k]=v; else delete COVERX[k]; saveCoverX(); },
   mergeSupplements:mergeSupplements,
@@ -10335,6 +10919,21 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
   var DEF = { on: false, pid: 'deepseek', base: 'https://api.deepseek.com/v1', key: '', model: 'deepseek-chat',
               temp: 0.3, timeout: 60, mask: true };
   var AIR = { gap: {}, rw: {}, sum: '' };   /* AI 融合结果缓存（页面内存，刷新即清） */
+
+  /* ---------------- 英仔 · AI 助手（2026-11-30 主人定） ----------------
+     形象范本：英格玛集团吉祥物「英仔」——奶白圆胖小鸟、翘呆毛、深棕大眼高光、
+     橙黄小尖喙、粉腮红。矢量重绘（透明底、任意缩放、无水印），非照片裁切。
+     对话历史：存 localStorage（未清空浏览器数据则跨会话保留），随请求带上作上下文。 */
+  var AH = 'opsdiag.aihist';
+  function histLoad() { try { return JSON.parse(localStorage.getItem(AH) || '[]') || []; } catch (e) { return []; } }
+  function histSave(h) { try { localStorage.setItem(AH, JSON.stringify(h.slice(-60))); } catch (e) {} }
+  function histClear() { try { localStorage.removeItem(AH); } catch (e) {} }
+  /* 英仔形象：主人 2026-11-30 指定的官方原图，直接内嵌（不做改绘、无水印、原图字节不变）；
+     圆形头像由 CSS object-fit/object-position 裁切，标题下不配副标题小字。 */
+  var YZ_IMG = 'data:image/jpeg;base64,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';
+  function yzTag(cls) {
+    return '<img class="yzimg ' + (cls || '') + '" src="' + YZ_IMG + '" alt="英仔" />';
+  }
 
   /* ---------------- 配置读写 ---------------- */
   function cfg() {
@@ -10406,7 +11005,7 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
     if (st >= 500) return { code: '5XX', msg: '模型服务端错误（' + st + '），请稍后重试。' };
     return { code: 'ERR', msg: msg || '未知错误' };
   }
-  function chat(sys, user) {
+  function chat(sys, user, hist) {
     var c = cfg();
     if (!c.on) return Promise.reject({ code: 'OFF', msg: 'AI 增强未开启：点右下角 ✨ 悬浮球，打开开关并填写接口信息。' });
     if (!c.base || !c.key || !c.model)
@@ -10414,12 +11013,20 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
     var url = endpoint(c.base);
     var ctrl = (window.AbortController) ? new AbortController() : null;
     var tid = setTimeout(function () { if (ctrl) ctrl.abort(); }, (Number(c.timeout) || 60) * 1000);
+    /* 2026-11-30：支持多轮上下文。hist = [{role:'user'|'assistant',content:'…'}]，
+       旧调用 chat(sys,user) 仍能正常工作（hist 为空）。 */
+    var msgs = [{ role: 'system', content: sys }];
+    (hist || []).slice(-16).forEach(function (m) {
+      if (m && (m.role === 'user' || m.role === 'assistant') && m.content)
+        msgs.push({ role: m.role, content: String(m.content) });
+    });
+    msgs.push({ role: 'user', content: user });
     var opt = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },
       body: JSON.stringify({
         model: c.model, temperature: Number(c.temp) || 0.3, stream: false,
-        messages: [{ role: 'system', content: sys }, { role: 'user', content: user }]
+        messages: msgs
       })
     };
     if (ctrl) opt.signal = ctrl.signal;
@@ -10470,15 +11077,37 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
       + '#aiFab.on::after{content:"";position:absolute;top:1px;right:1px;width:10px;height:10px;border-radius:50%;'
       + 'background:#4ee3a0;border:2px solid #0b1622}'
       + '#aiFab.running{animation:aipulse 1.2s infinite}'
-      + /* 2026-11-12 增：AI 问答悬浮球（✨ 球上方，问字金底，字样同步左上角 logo：20px 加粗金渐变） */
+      + /* 2026-11-30 定：AI 助手「英仔」悬浮球（官方形象原图圆形裁切；不配副标题小字） */
       '#aiAskFab{position:fixed;right:16px;bottom:calc(116px + env(safe-area-inset-bottom,0px));z-index:99997;'
-      + 'width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;'
-      + 'cursor:pointer;font-size:20px;font-weight:700;color:#1b2430;'
-      + 'background:linear-gradient(140deg,var(--gold2),var(--gold));border:0;'
-      + 'box-shadow:0 10px 26px rgba(232,197,132,.3);opacity:.92;transition:all .18s}'
+      + 'width:48px;height:48px;border-radius:50%;display:block;overflow:hidden;cursor:pointer;padding:0;'
+      + 'background:#dfe9c7;border:2px solid var(--gold);'
+      + 'box-shadow:0 10px 26px rgba(232,197,132,.35),0 2px 8px rgba(0,0,0,.3);opacity:.96;transition:all .18s}'
       + '#aiAskFab:hover{opacity:1;transform:scale(1.07)}'
-      + /* 2026-11-12 增：AI 未开启时的居中提示卡（不自动弹右侧抽屉，主人定） */
-      '#aiNeedCard{position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;'
+      + '.yzimg{width:100%;height:100%;object-fit:cover;object-position:50% 32%;display:block}'
+      + '#aiAskFab img{width:100%;height:100%;object-fit:cover;object-position:50% 32%;display:block;pointer-events:none}'
+      + '#yzHead{width:26px;height:26px;border-radius:50%;overflow:hidden;flex:0 0 auto;border:1px solid rgba(232,197,132,.5)}'
+      + '#yzHead img{width:100%;height:100%;object-fit:cover;object-position:50% 32%;display:block}'
+      + '#aiNeedCard .ancBox span img.yzimg,#sttOv .ancBox span img.yzimg{width:100%;height:100%}'
+      + '.yzMsg{margin-bottom:10px}'
+      + '.yzMsg .yzQ{color:#7eb3ff;font-size:11.5px;margin-bottom:4px}'
+      + '.yzMsg .yzA{white-space:pre-wrap}'
+      + /* 2026-11-30 主人定：两轮对话不分对话框，统一单容器；发送按钮浅绿前置 */
+      '.yzFlow .yzTurn{padding:9px 2px;border-bottom:1px dashed rgba(255,255,255,.10)}'
+      + '.yzFlow .yzTurn:last-child{border-bottom:0}'
+      + '.yzTurn .yzQ{color:#7eb3ff;font-size:11.5px;margin-bottom:4px}'
+      + '.yzTurn .yzA{white-space:pre-wrap}'
+      + '.aidBtn.yzSend{background:linear-gradient(135deg,#57e6c0,#8ff2d9);color:#06251c;border-color:rgba(87,230,192,.6);font-weight:600}'
+      + '.aidBtn.yzSend:hover{filter:brightness(1.06)}'
+      + '.yzBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}'
+      + '.yzHist{font-size:11px;color:#7f92aa;margin:2px 0 10px}'
+      + /* 2026-11-30 增：语音转写进度浮层 */
+      '#sttOv{position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;'
+      + 'background:rgba(3,8,14,.55)}'
+      + '.sttBar{height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin:12px 0 8px}'
+      + '.sttBar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#e8c584,#f6e2b8);transition:width .3s}'
+      + '.sttStage{font-size:12px;color:#9fb0c2;line-height:1.7}'
+      + /* 未开启 AI 时的居中提示卡（不弹右侧抽屉，主人定） */
+      '#aiNeedCard{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;'
       + 'background:rgba(3,8,14,.55)}'
       + '.ancBox{background:#0b1622;border:1px solid rgba(232,197,132,.4);border-radius:16px;padding:24px 28px;'
       + 'max-width:380px;color:#f4f7ff;font-size:13px;line-height:1.8;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)}'
@@ -10557,15 +11186,16 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
       + '.aiSumBox{border:1px solid #b9d3ea;background:#f3f8fd;border-radius:10px;padding:10px 13px;margin-top:12px;'
       + 'font-size:12px;color:#1b2430;line-height:1.85}'
       + '.aiSumBox h6{margin:0 0 6px;font-size:12.5px;color:#1f5c99}'
-      + '@media print{#aiDrawer,#aiFab,#aiAskFab,#aiGlow{display:none!important}}';
+      + '@media print{#aiDrawer,#aiFab,#aiAskFab,#aiGlow,#sttOv,#aiNeedCard{display:none!important}}';
     document.head.appendChild(st);
     var fab = document.createElement('div');
     fab.id = 'aiFab'; fab.title = 'AI 增强（点击配置）'; fab.textContent = '✨';
     fab.addEventListener('click', openConfig);
     document.body.appendChild(fab);
-    /* 主人 2026-11-12 定：AI 问答悬浮球（✨ 球上方），点击直接进入问答，随时可问 */
+    /* 2026-11-30 定：AI 助手「英仔」悬浮球（官方形象原图，圆形裁切，无小字），点击随时进入对话 */
     var qf = document.createElement('div');
-    qf.id = 'aiAskFab'; qf.title = 'AI 问答：随时提问，回答可并入补充信息参与诊断'; qf.textContent = '问';
+    qf.id = 'aiAskFab'; qf.title = '英仔 · AI 助手'; qf.setAttribute('aria-label', '英仔 · AI 助手');
+    qf.innerHTML = yzTag();
     qf.addEventListener('click', aiAsk);
     document.body.appendChild(qf);
     /* 2026-11-10 增：AI 调用中的大动画层（右下角 1/4 页面） */
@@ -10577,7 +11207,7 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
     var d = document.createElement('div');
     d.id = 'aiDrawer';
     d.innerHTML = '<div id="aidMask"></div><div id="aidPanel">'
-      + '<div id="aidHead"><b id="aidTitle">✨ AI 增强</b><button id="aidClose" type="button" title="关闭">×</button></div>'
+      + '<div id="aidHead"><span id="yzHead">' + yzTag() + '</span><b id="aidTitle">英仔 · AI 助手</b><button id="aidClose" type="button" title="关闭">×</button></div>'
       + '<div id="aidBody"></div></div>';
     document.body.appendChild(d);
     $('aidClose').addEventListener('click', closeDrawer);
@@ -10642,9 +11272,11 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
       + '<div class="aidField" id="aiTierField"><label>模型档位（普通 / 专业）</label><select id="aiTier"></select></div>'
       + '<div class="aidRow2">'
       + '<div class="aidField"><label>模型名</label><input id="aiModel" value="' + esc(c.model) + '" placeholder="如 deepseek-chat" /></div>'
+      + '</div>'
+      + '<div class="aidRow2">'
+      + '<div class="aidField"><label>接口地址（Base URL）</label><input id="aiBase" value="' + esc(c.base) + '" placeholder="https://api.deepseek.com/v1" /></div>'
       + '<div class="aidField"><label>温度（0-1，越低越稳）</label><input id="aiTemp" value="' + esc(c.temp) + '" /></div>'
       + '</div>'
-      + '<div class="aidField"><label>接口地址（Base URL）</label><input id="aiBase" value="' + esc(c.base) + '" placeholder="https://api.deepseek.com/v1" /></div>'
       + '<div class="aidRow2">'
       + '<div class="aidField"><label>API Key</label><input id="aiKey" type="password" value="' + esc(c.key) + '" placeholder="sk-…" /></div>'
       + '<div class="aidField"><label>超时（秒）</label><input id="aiTimeout" value="' + esc(c.timeout) + '" /></div>'
@@ -10677,6 +11309,7 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
       t.value = selVal || '__custom__';
       if (t.selectedIndex < 0) t.value = '__custom__';
     }
+    /* 语音转写跟随大模型预设自动适配（2026-11-30 主人定）：不再单独配置转写模型/端点 */
     function prov(id) { var r = null; PROVIDERS.forEach(function (x) { if (x.id === id) r = x; }); return r; }
     paintTier(cur, (function () {
       var hit = '__custom__';
@@ -10841,6 +11474,8 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
     R_TEXT = $('rptTag').textContent;
     setRptTag('AI 增强中…');
     AIR = { gap: {}, rw: {}, sum: '' };
+    /* 2026-11-30 主人定：AI 实际进度回传进度环（与六段条/三步条对应），阶段推进 90→99% */
+    if (D.aiProgress) D.aiProgress(0, 2, 'AI 增强 · 缺口信息补全中…');
 
     var rows = gapRows();
     var p1 = rows.length
@@ -10862,6 +11497,8 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
       : Promise.resolve();
 
     p1.then(function () {
+      /* 2026-11-30 主人定：进入第二阶段（整改改写+总结），进度环随 AI 实际进度推进 */
+      if (D.aiProgress) D.aiProgress(1, 2, 'AI 增强 · 整改建议改写与总结中…');
       /* 主人 2026-10-27 定：全量事项都发给大模型（原只取优先级前 8 条，导致排在尾部、
          优先级低的措施待补充行如 D1/D2 不被覆盖），上限 30 条防极端超长 */
       var fixes = (D.fixes() || []).slice(0, 30);
@@ -10880,10 +11517,13 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
       if (D.renderCover) D.renderCover();    /* 覆盖度面板追问更新为大模型版 */
       setRptTag('已融合 AI 建议');
       toast('AI 建议已融入诊断报告，出处已标注');
+      /* 诊断此刻才算完全完成：环 100%、展示报告、弹速览卡（主人 2026-11-30 定） */
+      if (D.aiDone) { try { D.aiDone(); } catch (e2) {} }
     }).catch(function (e) {
       setRptTag('');
       errDrawer(e);                          /* 失败才弹窗给详细指引 */
       toast('AI 融合失败：' + (e && e.code ? e.code : ''));
+      if (D.aiDone) { try { D.aiDone(); } catch (e2) {} }   /* 失败也算结束：展示知识库版报告 */
     });
   }
   function maybeAuto() {
@@ -10892,92 +11532,338 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
     autoDiagnose();
   }
 
-  /* ---------------- AI 问答（主人 2026-11-12 定：独立按钮、随时可问、答案可并入补充信息参与诊断） ---------------- */
-  var ASK_SYS = '你是项目运营诊断助手。下面给你某外包项目的走访口述与补充信息原文（已脱敏、可能截断），以及本次诊断的结果摘要。\n'
+  /* ---------------- 英仔 · AI 助手（2026-11-30 主人定） ----------------
+     · AI 问答 → AI 助手「英仔」，形象用集团官方原图；名称下不配副标题小字
+     · 上下文对话保留在本机 localStorage（未清空浏览器数据则一直在）
+     · 语音文件可上传后台转写（2026-11-30 主人定：跟随大模型预设自动适配，不额外接 API；
+       音频转 base64 走 chat/completions 的 input_audio，当前模型不支持时弹兼容提示指导更换）
+     · 铁律不变：AI 只做补充/改写/归纳，绝不改评分与判定结果 */
+  var ASK_SYS = '你是「英仔」，项目运营诊断助手。下面给你某外包项目的走访口述与补充信息原文（已脱敏、可能截断），以及本次诊断的结果摘要。\n'
     + '要求：① 只依据材料回答，不臆造数据、人名、时间；② 材料没覆盖到的，明确说「材料未体现」，并指出应补充哪类信息；'
-    + '③ 回答用中文，条理清晰、可执行，控制在 400 字以内；④ 涉及整改建议时，说明依据来自材料的哪句话。';
-  var QA_SYS = '你是制造业外包项目运营的答疑顾问，覆盖用工管理、现场管理、精益改善、IT 工具应用、客户服务等场景。\n'
+    + '③ 回答用中文，条理清晰、可执行，控制在 400 字以内；④ 涉及整改建议时，说明依据来自材料的哪句话；'
+    + '⑤ 用户可能就前面的回答继续追问，请结合对话上下文作答，不要重复已说过的内容；'
+    + '⑥ 像正常对话一样直接回答：不要输出「已有基础/明显缺口/可执行建议/需补充信息」这类判定分析框架或小标题'
+    + '（2026-11-30 主人定：判定过程不需要体现，只体现必要的对话内容）。';
+  var QA_SYS = '你是「英仔」，制造业外包项目运营的答疑顾问，覆盖用工管理、现场管理、精益改善、IT 工具应用、客户服务等场景。\n'
     + '要求：① 依据行业通用实践回答，不臆造数据、人名、时间；② 回答用中文，条理清晰、可操作，控制在 400 字以内；'
-    + '③ 涉及具体项目现状时，提示用户可在走访口述中补充相应信息后生成诊断；④ 不确定的内容明确说明，不编造。';
-  function aiReady() {
+    + '③ 涉及具体项目现状时，提示用户可在走访口述中补充相应信息后生成诊断；④ 不确定的内容明确说明，不编造；'
+    + '⑤ 用户可能就前面的回答继续追问，请结合对话上下文作答，不要重复已说过的内容；'
+    + '⑥ 像正常对话一样直接回答：不要输出「已有基础/明显缺口/可执行建议/需补充信息」这类判定分析框架或小标题'
+    + '（2026-11-30 主人定：判定过程不需要体现，只体现必要的对话内容）。';
+
+  function yzNeedCard(msg, sub) {
+    if ($('aiNeedCard')) return;
+    var d = document.createElement('div');
+    d.id = 'aiNeedCard';
+    d.innerHTML = '<div class="ancBox"><div style="display:flex;align-items:center;justify-content:center;gap:9px;margin-bottom:12px">'
+      + '<span style="width:36px;height:36px;border-radius:50%;overflow:hidden;flex:0 0 auto">' + yzTag() + '</span>'
+      + '<b style="margin:0">' + esc(msg) + '</b></div>'
+      + (sub ? '<div>' + esc(sub) + '</div>' : '')
+      + '<div style="display:flex;gap:10px;justify-content:center;margin-top:16px">'
+      + '<button class="ancBtn" id="ancGo" type="button">去配置</button>'
+      + '<button class="ancBtn gh" id="ancClose" type="button">暂不</button></div></div>';
+    document.body.appendChild(d);
+    $('ancGo').addEventListener('click', function () { d.remove(); openConfig(); });
+    $('ancClose').addEventListener('click', function () { d.remove(); });
+  }
+  function aiReady(why) {
     var c = cfg();
     if (c.on && (c.key || '').trim()) return true;
-    /* 主人 2026-11-12 定：未开启时不弹右侧抽屉，改居中提示卡（显眼、不遮操作） */
-    if (!$('aiNeedCard')) {
-      var d = document.createElement('div');
-      d.id = 'aiNeedCard';
-      d.innerHTML = '<div class="ancBox"><b>✨ AI 问答需要先开启 AI 大模型</b>'
-        + '<div>完成服务商与 API Key 配置后即可随时提问，回答可并入补充信息参与诊断。</div>'
-        + '<div style="display:flex;gap:10px;justify-content:center;margin-top:16px">'
-        + '<button class="ancBtn" id="ancGo" type="button">去配置</button>'
-        + '<button class="ancBtn gh" id="ancClose" type="button">暂不</button></div></div>';
-      document.body.appendChild(d);
-      $('ancGo').addEventListener('click', function () { d.remove(); openConfig(); });
-      $('ancClose').addEventListener('click', function () { d.remove(); });
-    }
+    /* 未开启 AI 不弹右侧抽屉，改居中提示卡（主人 2026-11-12 定） */
+    yzNeedCard('英仔 · AI 助手需要先开启 AI 大模型',
+      why === 'stt'
+        ? '语音转写跟随已配置的大模型自动适配（无需单独配置语音接口），请先完成服务商与 API Key 配置。'
+        : '完成服务商与 API Key 配置后即可随时与英仔对话，回答可并入补充信息参与诊断。');
     return false;
   }
   function aiAppendAns(txt) {
     var ta = $('tx2');
     if (!ta) { toast('未找到补充信息框'); return; }
     ta.value = (String(ta.value || '').replace(/\s+$/, '') ? String(ta.value).replace(/\s+$/, '') + '\n' : '')
-      + '【AI 问答补充】' + txt;
+      + '【英仔 · AI 助手补充】' + txt;
     toast('已并入补充信息框，点 ▶ 重新诊断即可计入');
+  }
+
+  /* ---------------- 语音文件后台转写（跟随大模型预设自动适配，2026-11-30 主人定） ----------------
+     · 通道判定：豆包多模态（火山方舟）→ chat/completions + input_audio（官方文档：
+       data=纯 Base64、format 必填、单文件 ≤25MB、单次音频总时长 ≤120 分钟，支持 mp3/wav/aac/m4a 等）
+     · DeepSeek 2026-11 上线的语音识别仅收 16位PCM WAV/Ogg Opus 且单次 ≤120 秒/8MB，m4a 走访录音用不了
+     · 其余文本模型无语音输入能力 → 不硬调，弹兼容提示指导在 AI 配置里更换模型（不额外接 API） */
+  var STT_COMPAT = {
+    volc: null,
+    deepseek: 'DeepSeek 的语音识别仅支持 WAV/Opus 且单次最长 120 秒/8MB，走访录音（m4a 等）无法整段转写。\n'
+      + '建议：在 AI 配置中把服务商换成「火山方舟 / 豆包多模态」（模型如 doubao-seed-2-1-lite），即可直接转写整段录音。',
+    _else: '当前模型未检测到语音输入能力（目前仅豆包多模态模型支持音频直转）。\n'
+      + '建议：在 AI 配置中把服务商换成「火山方舟 / 豆包多模态」（模型如 doubao-seed-2-1-lite），即可上传录音转文字。'
+  };
+  function sttChannel(c) {
+    var m = String(c.model || ''), b = String(c.base || ''), p = String(c.pid || '');
+    if (/doubao|seed|ep-|volces/i.test(m) || /volces/i.test(b) || /volc|doubao|ark/i.test(p)) return 'volc';
+    if (/deepseek/i.test(m) || /deepseek/i.test(b) || /deepseek/i.test(p)) return 'deepseek';
+    return '_else';
+  }
+  function sttFmtOf(file) {
+    var t = String(file.type || ''), n = String(file.name || '').toLowerCase();
+    if (/mpeg/.test(t) || /\.mp3$/.test(n)) return 'mp3';
+    if (/wav/.test(t) || /\.wav$/.test(n)) return 'wav';
+    if (/mp4/.test(t) || /\.m4a$/.test(n)) return 'm4a';
+    if (/aac/.test(t) || /\.aac$/.test(n)) return 'aac';
+    return '';
+  }
+  function sttOverlay(fname) {
+    var ov = document.createElement('div');
+    ov.id = 'sttOv';
+    ov.innerHTML = '<div class="ancBox" style="max-width:440px;text-align:left">'
+      + '<div style="display:flex;align-items:center;gap:9px;margin-bottom:8px">'
+      + '<span style="width:30px;height:30px;border-radius:50%;overflow:hidden;flex:0 0 auto">' + yzTag() + '</span>'
+      + '<b style="margin:0;font-size:14px">英仔 · 语音转文字</b></div>'
+      + '<div style="font-size:11.5px;color:#9fb0c2;word-break:break-all">' + esc(fname) + '</div>'
+      + '<div class="sttBar"><i id="sttFill"></i></div>'
+      + '<div class="sttStage" id="sttStage">准备上传…</div>'
+      + '<div id="sttBody" style="margin-top:10px"></div>'
+      + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px" id="sttBtns">'
+      + '<button class="ancBtn gh" id="sttCancel" type="button">取消</button></div></div>';
+    document.body.appendChild(ov);
+    var fill = $('sttFill'), stage = $('sttStage'), body = $('sttBody'), btns = $('sttBtns');
+    var api = {
+      ov: ov,
+      progress: function (p, txt) { fill.style.width = Math.max(0, Math.min(100, p)) + '%'; if (txt) stage.textContent = txt; },
+      done: function (txt) {
+        fill.style.width = '100%'; stage.textContent = '转写完成，共 ' + txt.length + ' 字';
+        body.innerHTML = '<div style="font-size:11px;color:#9fb0c2;margin-bottom:6px">转写结果（可编辑）</div>'
+          + '<textarea id="sttTxt" style="width:100%;min-height:110px;box-sizing:border-box;border-radius:10px;'
+          + 'border:1px solid rgba(232,197,132,.3);background:rgba(6,16,24,.75);color:#f4f7ff;padding:9px 10px;font-size:12.5px;line-height:1.7">' + esc(txt) + '</textarea>'
+          + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">'
+          + '<button class="ancBtn" id="sttToTx" type="button">并入走访口述</button>'
+          + '<button class="ancBtn gh" id="sttToSup" type="button">并入补充信息</button></div>';
+        btns.innerHTML = '<button class="ancBtn gh" id="sttClose" type="button">关闭</button>';
+        $('sttClose').onclick = function () { ov.remove(); };
+        $('sttToTx').onclick = function () {
+          var ta = $('tx'); if (!ta) return;
+          var v = String($('sttTxt').value || '').trim();
+          ta.value = (String(ta.value || '').replace(/\s+$/, '') ? String(ta.value).replace(/\s+$/, '') + '\n' : '') + v;
+          toast('已并入走访口述框，点 ▶ 生成诊断即可计入'); ov.remove();
+        };
+        $('sttToSup').onclick = function () {
+          aiAppendAns(String($('sttTxt').value || '').trim()); ov.remove();
+        };
+      },
+      fail: function (msg) {
+        stage.innerHTML = '<span style="color:#ff8fa3">' + esc(msg) + '</span>';
+        btns.innerHTML = '<button class="ancBtn gh" id="sttClose" type="button">关闭</button>';
+        $('sttClose').onclick = function () { ov.remove(); };
+      }
+    };
+    $('sttCancel').onclick = function () { if (api.xhr) { try { api.xhr.abort(); } catch (e) {} } ov.remove(); };
+    return api;
+  }
+  function sttUpload(file) {
+    var c = cfg(), ch = sttChannel(c);
+    var ov = sttOverlay(file.name || '语音文件');
+    if (ch !== 'volc') {
+      ov.fail(STT_COMPAT[ch] || STT_COMPAT._else);
+      return;
+    }
+    var fmt = sttFmtOf(file);
+    if (!fmt) {
+      ov.fail('当前暂不支持该音频格式（豆包多模态支持 mp3 / wav / m4a / aac）。请转成以上格式后再上传。');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      ov.fail('文件超过 25MB（大模型语音接口单文件上限），请切分后上传。');
+      return;
+    }
+    ov.progress(10, '读取音频文件…');
+    var rd = new FileReader();
+    rd.onerror = function () { ov.fail('读取音频文件失败，请重试。'); };
+    rd.onload = function () {
+      var dataUrl = String(rd.result || '');
+      var b64 = dataUrl.split(',')[1] || '';
+      if (!b64) { ov.fail('音频编码失败，请重试或换一个文件。'); return; }
+      var body = {
+        model: String(c.model || ''),
+        messages: [{ role: 'user', content: [
+          { type: 'input_audio', input_audio: { data: b64, format: fmt } },
+          { type: 'text', text: '请把这段音频完整转写为文字。要求：① 只输出转写文本本身，不要任何说明、总结或评论；'
+            + '② 保留口语中的关键数字、时间与职务称呼；③ 无法辨认的片段用「（听不清）」标注。' }
+        ] }],
+        temperature: 0
+      };
+      var xhr = new XMLHttpRequest();
+      ov.xhr = xhr;
+      xhr.open('POST', String(c.base || '').replace(/\/+$/, '') + '/chat/completions', true);
+      xhr.setRequestHeader('Authorization', 'Bearer ' + String(c.key || '').trim());
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.timeout = Math.max(300, Number(c.timeout) || 60) * 1000;   /* 整段录音转写耗时较长 */
+      var p = 55, fake = null;
+      ov.progress(20, '音频已交给英仔，正在转写…');
+      var words = ['正在识别人声…', '正在断句与标点…', '正在整理成文字…'];
+      var wi = 0;
+      fake = setInterval(function () {
+        if (p < 92) { p += 2; ov.progress(p, words[Math.min(wi++, words.length - 1)]); }
+      }, 1200);
+      xhr.onload = function () {
+        if (fake) clearInterval(fake);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          var t = '';
+          try { var j = JSON.parse(xhr.responseText); t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || ''; } catch (e) {}
+          t = String(t || '').trim();
+          if (t) ov.done(t);
+          else ov.fail('接口未返回文字（HTTP ' + xhr.status + '）。请确认模型支持语音输入（如 doubao-seed-2-1-lite），或稍后重试。');
+        } else {
+          var m = '转写失败（HTTP ' + xhr.status + '）';
+          try { var e2 = JSON.parse(xhr.responseText); if (e2 && e2.error && e2.error.message) m += '：' + e2.error.message; } catch (e) {}
+          ov.fail(m);
+        }
+      };
+      xhr.onerror = function () {
+        if (fake) clearInterval(fake);
+        ov.fail('网络错误：多为浏览器跨域（CORS）被拦。建议运行本地代理 llm_proxy.py，接口地址填 http://127.0.0.1:8787/v1');
+      };
+      xhr.ontimeout = function () {
+        if (fake) clearInterval(fake);
+        ov.fail('转写超时：录音太长时请切分成多段分别上传。');
+      };
+      xhr.send(JSON.stringify(body));
+    };
+    rd.readAsDataURL(file);
+  }
+  function sttPick() {
+    if (!aiReady('stt')) return;   /* 未开启 AI → 居中提醒（主人 2026-11-30 定） */
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'audio/*,.mp3,.m4a,.wav,.webm,.aac,.ogg,.flac,.mp4';
+    inp.style.display = 'none'; document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0]; inp.remove();
+      if (!f) return;
+      if (f.size > 25 * 1024 * 1024) { toast('文件超过 25MB（大模型语音接口单文件上限），请切分后上传'); return; }
+      sttUpload(f);
+    });
+    inp.click();
+  }
+
+  /* ---------------- 英仔对话主界面 ---------------- */
+  function yzHistCard(m, idx) {
+    return '<div class="yzTurn">'
+      + '<div class="yzQ">问：' + esc(m.q) + '</div>'
+      + '<div class="yzA">' + esc(m.a) + '</div>'
+      + '<div class="yzBar">'
+      + '<button class="aidBtn" data-in="' + esc(m.a) + '" type="button">并入补充信息</button>'
+      + '<button class="aidBtn gh" data-cp="' + esc(m.a) + '" type="button">复制回答</button></div></div>';
+  }
+  function yzBind(scope) {
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-cp]'), function (el) {
+      el.addEventListener('click', function () { copyText(this.getAttribute('data-cp')); });
+    });
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-in]'), function (el) {
+      el.addEventListener('click', function () { aiAppendAns(this.getAttribute('data-in')); });
+    });
+  }
+  /* 英仔问答语音输入：浏览器语音识别（Chrome/Edge），边说边转文字进输入框，点按停止 */
+  var yzRec = null, yzRecOn = false;
+  function yzVoiceToggle(ta, btn) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast('当前浏览器不支持语音输入，请直接打字（推荐 Chrome / Edge）'); return; }
+    if (yzRecOn && yzRec) { try { yzRec.stop(); } catch (e) {} return; }
+    yzRec = new SR(); yzRec.lang = 'zh-CN'; yzRec.continuous = true; yzRec.interimResults = true;
+    yzRec.onresult = function (e) {
+      var fin = '', itm = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) fin += t; else itm += t;
+      }
+      var cur = fin || itm;
+      if (cur) ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + cur;
+    };
+    yzRec.onend = function () {
+      yzRecOn = false;
+      btn.textContent = '🎤 说话';
+      btn.style.background = ''; btn.style.color = '';
+    };
+    yzRec.onerror = function () {
+      yzRecOn = false;
+      btn.textContent = '🎤 说话';
+      btn.style.background = ''; btn.style.color = '';
+      toast('语音识别失败，请重试或直接打字');
+    };
+    try {
+      yzRec.start(); yzRecOn = true;
+      btn.textContent = '🎙 聆听中…点按停止';
+      btn.style.background = 'rgba(255,143,163,.2)'; btn.style.color = '#ff8fa3';
+    } catch (e) { toast('无法启动语音识别'); }
   }
   function aiAsk() {
     if (!aiReady()) return;
     ensureUI();
     var ex = $('aidAsk'), dr = $('aiDrawer');
     var curMat = !!String(clip(D.rawText(), 8000)).trim();
-    if (ex && dr && ex.dataset.mat === (curMat ? '1' : '0')) { dr.classList.add('on'); ex.focus(); return; }  /* 已开着且模式一致：保留历史继续问 */
-    var b = drawer('✨ AI 问答');
+    if (ex && dr && ex.dataset.mat === (curMat ? '1' : '0')) { dr.classList.add('on'); ex.focus(); return; }
+    var b = drawer('英仔 · AI 助手');
     var raw = clip(D.rawText(), 8000);
     var hasMat = !!String(raw).trim();
     var mk = hasMat ? mask(raw) : null;
     var R = D.getR();
     var sum = hasMat ? (R ? ('总得分 ' + R.total + ' 分；整改事项 ' + R.fixes.length + ' 项；覆盖度 ' + ((D.coverStat() || {}).rate || '—') + '%')
                 : '（尚未生成报告）') : '';
-    b.innerHTML = '<div class="aidCard"><div style="font-size:11.5px;color:#9fb0c2">'
-      + (hasMat
-          ? '材料模式：将基于<b>走访口述 + 补充信息（已脱敏）</b>与诊断摘要作答。诊断摘要：' + esc(sum)
-          : '答疑模式：当前无走访材料，可直接提问外包项目运营相关问题；回答可一键并入补充信息参与诊断。')
-      + '</div>'
-      + '<textarea id="aidAsk" placeholder="' + (hasMat ? '例如：这次走访里，人员流失的根因还能怎么挖？' : '例如：电子签到与纸质签到怎么平滑过渡？') + '" style="margin-top:8px"></textarea>'
-      + '<div style="margin-top:8px;display:flex;gap:8px"><button class="aidBtn" id="aidSend" type="button">发送</button>'
-      + '<button class="aidBtn gh" id="aidCancel" type="button">关闭</button></div></div><div id="aidAns"></div>';
+    var hist = histLoad();
+    b.innerHTML = ''
+      + /* 2026-11-30 主人定：删顶部说明卡；两轮对话不分对话框，统一在 #yzFlow 单容器内完成 */
+      '<div class="yzHist" id="yzCount">本机已保留 ' + hist.length + ' 轮对话（清除浏览器数据后对话清空）</div>'
+      + '<div class="aidCard yzFlow" id="yzFlow">' + (hist.length ? '' : '<div style="font-size:11.5px;color:#7f92aa;padding:6px 2px">暂无对话，直接在下方提问吧</div>') + '</div>'
+      + '<div class="aidCard"><textarea id="aidAsk" placeholder="'
+      + (hasMat ? '例如：这次走访里，人员流失的根因还能怎么挖？' : '例如：电子签到与纸质签到怎么平滑过渡？') + '"></textarea>'
+      + '<div class="yzBar"><button class="aidBtn yzSend" id="aidSend" type="button">发送</button>'
+      + '<button class="aidBtn" id="yzMic" type="button">🎤 说话</button>'
+      + '<button class="aidBtn gh" id="yzClear" type="button">清空对话</button>'
+      + '<button class="aidBtn gh" id="yzTop" type="button">返回置顶</button></div></div>';
+    var ans = $('yzFlow');
+    ans.innerHTML = hist.map(yzHistCard).join('');
+    yzBind(ans);
     var ta = b.querySelector('#aidAsk');
     if (ta) { ta.dataset.mat = hasMat ? '1' : '0'; ta.focus(); }
-    b.querySelector('#aidCancel').addEventListener('click', closeDrawer);
+    /* 2026-11-30 主人定：抽屉内不再设关闭按钮，改为「返回置顶」——快速滚回第一条问答 */
+    b.querySelector('#yzTop').addEventListener('click', function () {
+      var fl = $('yzFlow');
+      if (fl) fl.scrollTop = 0;
+    });
+    /* 英仔问答语音输入（主人 2026-11-30 定：保留文字/语音两种输入，文件上传转录入口移到录入页） */
+    b.querySelector('#yzMic').addEventListener('click', function () { yzVoiceToggle(ta, this); });
+    b.querySelector('#yzClear').addEventListener('click', function () {
+      histClear(); ans.innerHTML = ''; $('yzCount').textContent = '本机已保留 0 轮对话（清除浏览器数据后对话清空）';
+      toast('对话已清空');
+    });
     b.querySelector('#aidSend').addEventListener('click', function () {
       if (!aiReady()) return;
       var q = (ta.value || '').trim();
       if (!q) { toast('请输入问题'); return; }
-      var ans = $('aidAns');
-      ans.insertAdjacentHTML('beforeend', '<div class="aidCard" style="border-color:rgba(126,179,255,.3)">'
-        + '<div style="color:#7eb3ff;font-size:11.5px;margin-bottom:4px">问：' + esc(q) + '</div>'
-        + '<div class="aidWait">✨ 正在思考…</div></div>');
-      var last = ans.lastElementChild;
+      var saved = histLoad();
+      var ctx = [];
+      saved.slice(-6).forEach(function (m) {
+        ctx.push({ role: 'user', content: '【我的问题】\n' + m.q });
+        ctx.push({ role: 'assistant', content: m.a });
+      });
       var user = hasMat
         ? '【材料原文（已脱敏）】\n' + mk.text + '\n\n【诊断结果摘要】\n' + sum + '\n\n【我的问题】\n' + q
         : '【我的问题】\n' + q;
-      chat(hasMat ? ASK_SYS : QA_SYS, user).then(function (txt) {
+      ans.insertAdjacentHTML('beforeend', '<div class="yzTurn">'
+        + '<div class="yzQ">问：' + esc(q) + '</div><div class="aidWait">英仔正在思考…</div></div>');
+      var last = ans.lastElementChild;
+      chat(hasMat ? ASK_SYS : QA_SYS, user, ctx).then(function (txt) {
         var t = unmask(txt, mk ? mk.map : null);
-        last.innerHTML = '<div style="color:#7eb3ff;font-size:11.5px;margin-bottom:4px">问：' + esc(q) + '</div>'
-          + '<h5>回答' + (hasMat ? '' : '（答疑模式）') + '</h5><div style="white-space:pre-wrap">' + esc(t) + '</div>'
-          + '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">'
-          + '<button class="aidBtn" data-in="' + esc(t) + '" type="button">并入补充信息</button>'
+        last.innerHTML = '<div class="yzQ">问：' + esc(q) + '</div>'
+          + '<div class="yzA">' + esc(t) + '</div>'
+          + '<div class="yzBar"><button class="aidBtn" data-in="' + esc(t) + '" type="button">并入补充信息</button>'
           + '<button class="aidBtn gh" data-cp="' + esc(t) + '" type="button">复制回答</button></div>';
-        Array.prototype.forEach.call(last.querySelectorAll('[data-cp]'), function (el) {
-          el.addEventListener('click', function () { copyText(this.getAttribute('data-cp')); });
-        });
-        Array.prototype.forEach.call(last.querySelectorAll('[data-in]'), function (el) {
-          el.addEventListener('click', function () { aiAppendAns(this.getAttribute('data-in')); });
-        });
+        yzBind(last);
+        saved.push({ q: q, a: t, ts: Date.now() }); histSave(saved);
+        $('yzCount').textContent = '本机已保留 ' + Math.min(saved.length, 60) + ' 轮对话（清除浏览器数据后对话清空）';
         footNote(b);
+        ans.scrollTop = ans.scrollHeight;
       }).catch(function (e) {
-        last.innerHTML = '<div style="color:#7eb3ff;font-size:11.5px;margin-bottom:4px">问：' + esc(q) + '</div>';
+        last.innerHTML = '<div class="yzQ">问：' + esc(q) + '</div>';
         errBox(last, e); footNote(b);
       });
+      ta.value = '';
     });
   }
 
@@ -10985,7 +11871,7 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
 
   window.__llm = {
     maybeAuto: maybeAuto, autoDiagnose: autoDiagnose, openConfig: openConfig, aiAsk: aiAsk,
-    aiGapFor: aiGapFor,
+    aiGapFor: aiGapFor, sttPick: sttPick,
     chat: chat, cfg: cfg, mask: mask, unmask: unmask, jsonOf: jsonOf,
     close: closeDrawer, providers: PROVIDERS
   };
@@ -11025,17 +11911,18 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
     });
   }
 
-  /* ---------------- 版本信息展示（顶部副标题后追加程序版本） ---------------- */
+  /* ---------------- 版本信息展示（标题下与知识库版本同行：程序蓝 · 知识库金，2026-11-30 主人定） ---------------- */
   function paintVer() {
     if (!B) return;
+    var el = $('appVer');
+    if (el) { el.textContent = '程序 v' + B.ver; return; }
     var host = document.querySelector('.brand .sub');
     if (!host) return;
-    if ($('appVer')) { $('appVer').textContent = '　· 程序 v' + B.ver; return; }
     var s = document.createElement('span');
     s.id = 'appVer';
-    s.style.cssText = 'color:#7eb3ff;white-space:nowrap';
-    s.textContent = '　· 程序 v' + B.ver;
-    host.appendChild(s);
+    s.style.cssText = 'color:var(--blue);white-space:nowrap';
+    s.textContent = '程序 v' + B.ver + ' · ';
+    host.insertBefore(s, host.firstChild);
   }
 
   /* ---------------- 样式（幂等注入，沿用深色玻璃拟态） ---------------- */
@@ -11144,10 +12031,17 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
       + (j.kbSchema && B && j.kbSchema !== B.kbSchema ? ' ⚠️ 新版需新的知识库结构，请先导出备份' : '') + '</span>'
       + '<label title="勾选后：仅在未录入内容时自动刷新"><input type="checkbox" id="huAuto"' + (STATE.auto ? ' checked' : '') + ' />自动更新</label>'
       + '<button id="huGo" type="button">立即更新</button>'
-      + '<button class="gh" id="huNo" type="button">稍后</button>'
+      + '<button class="gh" id="huLater" type="button">稍后</button>'
+      + '<button class="gh" id="huSkip" type="button" title="本版本不再弹出；知识库下次出新版本时照常提示">本次不再提示</button>'
+      + '<span class="gh" id="huX" title="关闭（下次打开页面仍会提示）" style="cursor:pointer;color:#9aabc4;font-size:15px;line-height:1;padding:2px 4px;flex:none">✕</span>'
     );
     $('huGo').onclick = function () { apply(j); };
-    $('huNo').onclick = function () {
+    /* 稍后/直接关闭（2026-11-30 改）：只在本会话静默，不写入永久存储 → 下次打开页面重新弹出 */
+    function laterOnly() { STATE.state = 'later'; hide(); }
+    $('huLater').onclick = laterOnly;
+    $('huX').onclick = laterOnly;
+    /* 本次不再提示（2026-11-30 新增）：永久静默当前 build；知识库出新版本时照常弹 */
+    $('huSkip').onclick = function () {
       var c2 = cfg(); c2.skip = j.build || ''; save(c2); hide();
       STATE.state = 'skipped';
     };
@@ -11176,20 +12070,33 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
         if (!j || !j.build) return null;
         var c = cfg();
         if (j.build === B.build) { STATE.state = 'current'; hide(); return j; }
-        if (c.skip === j.build) { STATE.state = 'skipped'; return j; }
-        if (j.kbSchema && B.kbSchema && j.kbSchema !== B.kbSchema) {
-          /* 结构不兼容：只提示，不自动刷新 */
-          showUpdate(j);
-          return j;
-        }
+        var kbNew = j.kbSchema && B.kbSchema && j.kbSchema !== B.kbSchema;
+        /* skip 静默仅在知识库结构兼容时生效；结构不兼容则强制提示（2026-11-30 定） */
+        if (!kbNew && c.skip === j.build) { STATE.state = 'skipped'; return j; }
+        /* 结构不兼容：只提示，不自动刷新；兼容：正常提示 */
         showUpdate(j);
         return j;
       })
       .catch(function () { return null; });            /* 静默：断网/无文件不报错 */
   }
 
+  /* ---------------- 存量 skip 迁移（2026-11-30）----------------
+     2.3.x 时代「稍后」会把 skip 写入永久存储；2.4+ 首次打开清掉一次，
+     让主人本机不被旧 skip 永久静默，之后正常使用「本次不再提示」。 */
+  function migrateSkip() {
+    if (!B) return;
+    var m = String(B.ver || '').match(/^(\d+)\.(\d+)/);
+    if (!m || !(+m[1] > 2 || (+m[1] === 2 && +m[2] >= 4))) return;
+    var c = cfg();
+    if (c.skipMig) return;
+    c.skipMig = 1;
+    if (c.skip) delete c.skip;
+    save(c);
+  }
+
   function boot() {
     paintVer();
+    migrateSkip();
     if (PIN) { pinRoute(); return; }
     setTimeout(function () { check(false); }, 2000);
     TIMER = setInterval(function () { check(false); }, 30 * 60 * 1000);

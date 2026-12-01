@@ -68,7 +68,7 @@ setTimeout(()=>{
   console.log(' 含模块二:', docEl.innerHTML.includes('模块二'));
   console.log(' 含整改表头附图/附件:', docEl.innerHTML.includes('附图/附件'));
   console.log(' 含重要提示:', docEl.innerHTML.includes('重要提示'));
-  console.log(' JSON信封长度:', doc(w,'jsonPre').textContent.length);
+  console.log(' JSON信封长度:', JSON.stringify(R.json).length, '（jsonBox 已砍，数据层保留）');
 
   console.log('\n=== 分级检查（应为 false）===');
   console.log(' grading:', KB.cfg.grading, '| 报告中出现"等级/评级/优秀":',

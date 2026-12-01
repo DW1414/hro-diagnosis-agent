@@ -141,7 +141,7 @@ function bumpVer(){
   KB.meta.updated=ymd();
 }
 function paintVer(){
-  var v=$('kbVer'); if(v) v.textContent='知识库 v'+(KB&&KB.meta.ver)+' · '+(KB&&KB.meta.updated);
+  var v=$('kbVer'); if(v) v.textContent='知识库 v'+(KB&&KB.meta.ver);
   try{
     var lg=JSON.parse(localStorage.getItem(LOGS)||'[]');
     if(lg.length&&KB){ /* history kept */ }
@@ -302,11 +302,44 @@ var STEPS=[
  {k:'S6',n:'措施与排序'}
 ];
 var pstate=[];
+/* ---- 统一进度（2026-11-30 主人定）：六段条 / 进度环 / 三步条三套进度必须对应；
+   规则 6 步映射 0–90%，AI 增强阶段 90→100% 且随 AI 实际阶段推进 ---- */
+var PROG=-1;
 function paintRail(cur){
-  var r=$('rail'),rn=$('railNames');
-  if(!r) return;
-  r.innerHTML=STEPS.map(function(s,i){ return '<i class="'+(i<cur?'done':(i===cur?'act':''))+'"></i>'; }).join('');
+  var pct=cur<=-1?0:(cur>=6?90:Math.round((cur+1)/7*100));
+  paintProgress(pct,cur);
+}
+function setAIProgress(done,total,label){
+  /* AI 实际进度：done/total 阶段推进（0=起步 90%；100% 只在 aiDone(reportReady) 收尾） */
+  var pct=90;
+  if(done>0&&total>0) pct=90+Math.round(10*Math.min(1,done/total));
+  if(pct>=100) pct=99;
+  paintProgress(pct,6,label);
+}
+function paintProgress(pct,railCur,label){
+  PROG=pct;
+  /* 进度环 */
+  var ring=$('pRing');
+  if(ring){ var C=Math.round(2*Math.PI*26);
+    ring.setAttribute('stroke-dasharray',(C*pct/100).toFixed(1)+' '+C);
+    ring.classList.toggle('ai',pct>=90&&pct<100); }
+  var pn=$('pPct'); if(pn) pn.textContent=pct+'%';
+  var pt=$('pStepTxt');
+  if(pt) pt.textContent=pct<=0?'待开始':(label||(pct>=100?'已完成 · 报告已生成':(pct>=90?'AI 增强分析中…':(railCur!=null&&railCur>=0&&railCur<6?('正在 '+STEPS[railCur].k+' '+STEPS[railCur].n):'分析中'))));
+  /* 六段条 */
+  var r=$('rail');
+  if(r) r.innerHTML=STEPS.map(function(s,i){ return '<i class="'+(i<railCur?'done':(i===railCur?'act':''))+'"></i>'; }).join('');
+  var rn=$('railNames');
   if(rn) rn.innerHTML=STEPS.map(function(s){return '<span>'+s.k+' '+s.n+'</span>';}).join('');
+  /* 三步条：0 待开始 / 1 诊断中 / 2 AI 增强收尾（报告 chip act） / 3 完成 */
+  var bar=$('stepBar');
+  if(bar){ var ph=pct<=0?0:(pct>=100?3:(pct>=90?2:1));
+    var ns=['录入','诊断','报告'],h='';
+    ns.forEach(function(n,i){
+      if(i) h+='<i class="stplink"></i>';
+      h+='<span class="stp'+(i<ph?' done':(i===ph?' act':''))+'"><i>'+(i+1)+'</i>'+n+'</span>';
+    });
+    bar.innerHTML=h; }
 }
 function pLog(tag,txt,cls){
   pstate.push({tag:tag,txt:txt});
@@ -320,6 +353,7 @@ function pReset(){
   pstate=[]; var w=$('plog'); if(w) w.innerHTML='';
   var ia=$('idleArt'); if(ia) ia.style.display='none';
   paintRail(-1);
+  treeMode(true);               /* 清空回到未诊断态：右侧恢复四大核心树状图 */
 }
 function pNow(txt){ var n=$('jNow'); if(n) n.textContent=txt; }
 function setPill(txt){ var p=$('pillText'); if(p) p.textContent=txt; }
@@ -1096,8 +1130,12 @@ S1.push('<div class="sec" id="secScore"><h4>模块一 · 项目评分</h4>');
     +'</div>');
   S5.push('</div>');
 
-  /* ---- 依据与落位 ---- */
-  S3.push('<div class="sec" id="secDims"><h4>审查依据（四维子项命中情况）</h4>');
+  /* ---- 依据与落位 ----
+     2026-11-30 主人定：审查依据默认折叠，「点击查看」展开；展开后导出报告才体现，不展开则导出不体现 */
+  S3.push('<details id="secDimsFold" style="margin:14px 0">'
+    +'<summary style="font-size:13.5px;border-left:4px solid #b98f3f;padding-left:9px;margin:8px 0;cursor:pointer;user-select:none">'
+    +'审查依据（四维子项命中情况）· 点击查看 / 收起</summary>');
+  S3.push('<div class="sec" id="secDims">');
 
   (KB.aspects||[]).forEach(function(a){
     if(a.code==='E') return;
@@ -1116,6 +1154,7 @@ S1.push('<div class="sec" id="secScore"><h4>模块一 · 项目评分</h4>');
     S3.push('</tbody></table>');
   });
   S3.push('</div>');
+  S3.push('</details>');
 
     /* 按 KB.layout.report 配置的顺序与开关装配报告模块（管理员可增减排布） */
   var secMap={secScore:S1.join(''),secEval:S5.join(''),secSummary:S2.join(''),secDims:S3.join('')};
@@ -1129,13 +1168,13 @@ T.push('<div class="srcbox">'
 
   T.push('</div>');
   d.innerHTML=T.join('').replace(/color:#(5a6875|8b96a3|7a8593|b98f3f)/g,'color:#111');
-  $('jsonPre').textContent=JSON.stringify(R.json,null,2);
 }
 
 /* ---------------- 主流程 ---------------- */
 function run(){
   KPIDIRTY=false;   /* 任何一次完整诊断都会消化掉待生效标注 */
   pReset();
+  treeMode(false);              /* 进入诊断态：右侧切换为进度环+判定日志（过渡动画） */
   var meta={
     name:($('mName').value||'').trim()||'未命名项目',
     type:$('mType').value, date:$('mDate').value||ymd(),
@@ -1283,14 +1322,39 @@ function run(){
   renderReport();
   renderCover();
   pLog('COVER','覆盖度 '+CV.stat.rate+'%：已覆盖 '+CV.stat.full+' / 待补充 '+CV.stat.gap+'（必须补 '+CV.stat.must+'）/ 不适用 '+CV.stat.na+' / 评分缺数 '+CV.stat.score, CV.stat.must?'warn':'ok');
-  paintRail(6); pNow('完成');
+  paintRail(6);
   setPill('已生成');
+  openBlk('bCover');            /* 2.4：覆盖度检查默认折叠，出结果自动展开 */
   pLog('S6','整改事项 '+F.length+' 项，其中 P0 '+F.filter(function(f){return f.pri==='P0';}).length+' / P1 '+F.filter(function(f){return f.pri==='P1';}).length+' 项；IT 类 '+F.filter(function(f){return f.primary&&f.primary.todo;}).length+' 项标记为「措施待补充」。','ok');
   pLog('TOTAL','Part 合计 '+base+' × K='+(Math.round(K*100)/100)+' + 加分 '+P4+' = '+total+' 分（'+KB.cfg.simTag+'）','ok');
   var rt=$('rptTag'); if(rt) rt.textContent=total+' 分 · '+F.length+' 项待整改';
-  window.scrollTo({top:($('doc').getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'});
+  /* 2.4 修缮（主人 2026-11-30 定）：AI 开启时内置规则完成≠诊断完成——
+     进度环停 90%「AI 分析中」、报告区不展示、不弹速览，AI 融入完成（aiDone 回调）后才 100% 出报告；
+     期间自动滚到页面最上方，方便看到进度环；未开 AI 时直接出报告。 */
+  var aiOn=!!(window.__llm&&window.__llm.cfg&&window.__llm.cfg().on);
+  if(aiOn){
+    ringAI(true);
+    pNow('AI 增强分析中…');
+    var cr=document.getElementById('cardReport'); if(cr) cr.hidden=true;
+    window.scrollTo({top:0,behavior:'smooth'});
+  } else {
+    reportReady();
+  }
   /* 主人 2026-10-27 定：AI 开关开启时，报告生成后自动执行 AI 辅助诊断（不再放散落小按钮） */
   if(window.__llm&&window.__llm.maybeAuto) window.__llm.maybeAuto();
+}
+/* 报告完全就绪（未开 AI：run 完成即调；开 AI：aiDone 回调调）——100%、展示报告区、弹速览、滚到报告 */
+function reportReady(){
+  ringAI(false);
+  var cr=document.getElementById('cardReport'); if(cr) cr.hidden=false;
+  pNow('完成');
+  if(R) showLead(R);            /* 2.4 需求③：领导版速览卡（AI 诊断完成后才给，主人 2026-11-30 定） */
+  var d=$('doc');
+  if(d) window.scrollTo({top:(d.getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'});
+}
+/* 进度环 AI 态（兼容封装，统一走 paintProgress）：busy=true 停 90%「AI 分析中」脉动；false 恢复 100% 完成 */
+function ringAI(busy){
+  paintProgress(busy?90:100,6,busy?'AI 增强分析中…':'已完成 · 报告已生成');
 }
 function ownerOf(s){
   var m=String(s).match(/([\u4e00-\u9fa5]{2,4})(?:负责|牵头|跟进|落实)/);
@@ -1352,6 +1416,10 @@ function exportSeed(){
 }
 function reportHtml(){
   var css=Array.prototype.slice.call(document.styleSheets).length;
+  /* 2026-11-30 主人定：审查依据默认折叠——只有展开状态下导出才体现，否则导出报告不包含该节 */
+  var docEl=$('doc'), clone=docEl.cloneNode(true);
+  var live=$('secDimsFold'), fold=clone.querySelector('#secDimsFold');
+  if(fold&&live&&!live.open) fold.remove();
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>'+esc(R.meta.name)+' 项目运营诊断报告</title>'
    +'<style>body{font-family:"Microsoft YaHei",system-ui,sans-serif;background:#f3efe6;margin:0;padding:24px;color:#1b2430}'
    +'.wrap{max-width:1100px;margin:0 auto;background:#fffdf7;border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.08)}'
@@ -1365,7 +1433,7 @@ function reportHtml(){
    +'.rh{border-bottom:2px solid #1b2430;padding:20px 24px 10px}.who{font-size:12.5px;color:#5a6875;line-height:1.7}'
    +'.srcbox{font-size:11.5px;color:#7a8593;border-top:1px dashed #ddd4c0;margin:16px 24px 0;padding:12px 0 24px;line-height:1.8}'
    +'.in{padding:0 24px 8px}@media print{body{background:#fff;padding:0}.wrap{box-shadow:none}}</style></head><body><div class="wrap">'
-   +$('doc').innerHTML.replace(/<button class="aifix"[\s\S]*?<\/button>/g,'')+'</div></body></html>';
+   +clone.innerHTML.replace(/<button class="aifix"[\s\S]*?<\/button>/g,'')+'</div></body></html>';
 }
 
 /* ---------------- 页面布局（管理员可增减与排布） ---------------- */
@@ -1454,7 +1522,9 @@ function mdVols(){
   var s2='<!--KBVOL:02-->\n# 外包项目运营诊断知识库 · 02 判定与排序规则\n> '+vstamp+'\n\n'
    +'## 客户需求提取信号\n- 信号词：'+ex.need.pat.join('、')+'\n- 落位：'+ex.need.place+'\n\n'
    +'## 项目痛点负面信号\n- 信号词：'+ex.pain.neg.join('、')+'\n- 落位：'+ex.pain.place+'\n\n'
-   +'## 项目亮点成果信号\n- 信号词：'+ex.hl.pos.join('、')+'\n- 落位：'+ex.hl.place+'\n- 亮点门槛：证据≥2条（量化结果/持续机制/可展示/客户表彰）\n\n';
+   +'## 项目亮点成果信号\n- 信号词：'+ex.hl.pos.join('、')+'\n- 落位：'+ex.hl.place+'\n- 亮点门槛：证据≥2条（量化结果/持续机制/可展示/客户表彰）\n'
+   /* 2026-12-01 增量发版：亮点侧量化参考线回写（仅作佐证不改评分），无则不输出 */
+   +(ex.hl.qc?'- 量化参考线（某行业标杆实践·制造业外包，仅作佐证、不改评分）：'+ex.hl.qc+'\n':'')+'\n';
   ['高','中','低'].forEach(function(k){
     s2+='### 紧急度·'+k+'\n- 信号词：'+(pr.urgency[k]||[]).join('、')+'\n\n';
   });
@@ -1531,7 +1601,10 @@ function mdVols(){
      +'- 措施族：'+(a.f||'')+'\n- 分组：'+(a.grp||'—')+'\n- 周期：'+(a.cy||'—')+'\n- 难度：'+(a.df||'—')+'\n'
      +'- 前置：'+((a.pre&&a.pre.length)?a.pre.join('、'):'—')+'\n'
      +'- 触发条件：'+(a.tr||'—')+'\n- 实施步骤：'+(a.st||'—')+'\n- 关键：'+(a.kf||'—')+'\n'
-     +'- 验收：'+(a.ac||'—')+'\n- 不适用：'+(a.na||'—')+'\n\n';
+     +'- 验收：'+(a.ac||'—')+'\n'
+     /* 2026-12-01 增量发版：验收参考线回写（仅作佐证），无则不输出 */
+     +(a.qc?'- 验收参考线（某行业标杆实践·制造业外包，仅作佐证）：'+a.qc+'\n':'')
+     +'- 不适用：'+(a.na||'—')+'\n\n';
   });
   SEC['07']=s7;
   /* 09 判定标准A（好坏判定与措施匹配） */
@@ -1581,6 +1654,8 @@ function mdVols(){
     s8+='### '+k+' '+o.t+'\n'
      +'- 行业：'+(o.ind||'通用')+'\n- 一级维度：'+(o.d1||'')+'\n- 二级维度：'+(o.d2||'')+'\n- 域：'+(o.dom||'')+'\n'
      +'- 问题场景：'+(o.scene||'—')+'\n- 根因：'+(o.root||'—')+'\n'
+     /* 2026-12-01 增量发版：量化对照回写（仅作佐证），无则不输出 */
+     +(o.qc?'- 量化对照（某行业标杆实践·制造业外包，仅作佐证）：'+o.qc+'\n':'')
      +'- 措施组合：'+((o.acts||[]).join('、')||'—')+'\n- 关键词：'+((o.kw||[]).join('、')||'—')+'\n\n';
   });
   SEC['08']=s8;
@@ -1731,6 +1806,9 @@ function applyMd(jobs,errs,done){
         var needPat=grabList('客户需求提取信号'); if(needPat) KB.extract.need.pat=needPat;
         var painPat=grabList('项目痛点负面信号'); if(painPat) KB.extract.pain.neg=painPat;
         var hlPat=grabList('项目亮点成果信号'); if(hlPat) KB.extract.hl.pos=hlPat;
+        /* 2026-12-01 增量发版（主人拍板③）：亮点侧量化参考线（多行缩进续行合并为一行），存 extract.hl.qc，仅作佐证不改评分 */
+        var hlQc=t.match(/## 项目亮点成果信号[\s\S]*?- 量化参考线（[^）]*）：([\s\S]*?)(?=\n\n|\n## |$)/);
+        if(hlQc) KB.extract.hl.qc=hlQc[1].replace(/\n\s*/g,' ').trim();
         ['高','中','低'].forEach(function(k){
           var mm=t.match(new RegExp('### 紧急度·'+k+'[\\s\\S]*?-\\s*信号词：(.*)'));
           if(mm) KB.priority.urgency[k]=splitV(mm[1].split('\n')[0]);
@@ -1866,7 +1944,8 @@ function applyMd(jobs,errs,done){
           var mh=line.match(/^###\s+(ACT-[A-Za-z0-9\-]+)\s*(.*)$/);
           if(mh){ cur={id:mh[1],act:{n:mh[2].trim(),f:'',grp:'',cy:'',df:'',pre:[],tr:'',st:'',kf:'',ac:'',na:''}}; acts.push(cur); return; }
           if(!cur) return;
-          var mm=line.match(/^-\s*(措施族|分组|周期|难度|前置|触发条件|实施步骤|关键|验收|不适用)：(.*)$/);
+          /* 2026-12-01 增量发版（主人拍板③）：白名单加「验收参考线」（字段名后允许括号说明），存 a.qc，仅作佐证不参与评分 */
+          var mm=line.match(/^-\s*(措施族|分组|周期|难度|前置|触发条件|实施步骤|关键|验收参考线|验收|不适用)(?:（[^）]*）)?：(.*)$/);
           if(!mm) return;
           var k=mm[1], v=mm[2].trim();
           if(k==='措施族') cur.act.f=v;
@@ -1878,6 +1957,7 @@ function applyMd(jobs,errs,done){
           else if(k==='实施步骤') cur.act.st=(v==='—'?'':v);
           else if(k==='关键') cur.act.kf=(v==='—'?'':v);
           else if(k==='验收') cur.act.ac=(v==='—'?'':v);
+          else if(k==='验收参考线') cur.act.qc=(v==='—'?'':v);
           else if(k==='不适用') cur.act.na=(v==='—'?'':v);
         });
         if(acts.length>=20){ KB.acts=acts; applied.push('07 措施卡×'+acts.length); }
@@ -1887,9 +1967,10 @@ function applyMd(jobs,errs,done){
         var kp={},ck=null;
         t.split('\n').forEach(function(line){
           var mh=line.match(/^###\s+(KP-[A-Za-z0-9\-]+)\s*(.*)$/);
-          if(mh){ ck=mh[1]; kp[ck]={t:mh[2].trim(),ind:'',d1:'',d2:'',dom:'',scene:'',root:'',acts:[],kw:[]}; return; }
+          if(mh){ ck=mh[1]; kp[ck]={t:mh[2].trim(),ind:'',d1:'',d2:'',dom:'',scene:'',root:'',acts:[],kw:[],qc:''}; return; }
           if(!ck) return;
-          var mm=line.match(/^-\s*(行业|一级维度|二级维度|域|问题场景|根因|措施组合|关键词)：(.*)$/);
+          /* 2026-12-01 增量发版（主人拍板③）：白名单加「量化对照」（字段名后允许括号说明），存 kp.qc，仅作佐证不参与评分 */
+          var mm=line.match(/^-\s*(行业|一级维度|二级维度|域|问题场景|根因|措施组合|关键词|量化对照)(?:（[^）]*）)?：(.*)$/);
           if(!mm) return;
           var k=mm[1], v=mm[2].trim();
           if(k==='行业') kp[ck].ind=v;
@@ -1900,6 +1981,7 @@ function applyMd(jobs,errs,done){
           else if(k==='根因') kp[ck].root=(v==='—'?'':v);
           else if(k==='措施组合') kp[ck].acts=(v==='—'?[]:splitV(v));
           else if(k==='关键词') kp[ck].kw=(v==='—'?[]:splitV(v));
+          else if(k==='量化对照') kp[ck].qc=(v==='—'?'':v);
         });
         var nk=Object.keys(kp).length;
         if(nk>=10){ KB.kp=kp; applied.push('08 知识包×'+nk); }
@@ -3135,12 +3217,12 @@ function clearAll(){
   $('doc').innerHTML='<div class="idle-art">点绿色 ▶ 按钮生成诊断报告后，这里会逐步展开：四维子项命中情况、指标抽取、评分赋分、信息提取、措施收敛、优先级排序。</div>';
   $('jNow').textContent='等待输入'; setPill('待录入'); paintRail(-1);
   var rt=$('rptTag'); if(rt) rt.textContent='';
-  $('jsonBox').style.display='none';
+  var cr2=document.getElementById('cardReport'); if(cr2) cr2.hidden=true;   /* 清空后回到录入态：报告区隐藏 */
 }
 function boot(){
   KB=loadKB(); akMigrate(); retireHints(); if(KBDirty){ saveKB(true); }   /* 旧明文密钥转哈希 + 退役备注清理 */
   buildIndex(); paintVer(); renderKpi(); count();
-  $('kbVer').textContent='v'+KB.meta.ver+' · '+KB.meta.updated;
+  $('kbVer').textContent='知识库 v'+KB.meta.ver;
 
   $('tx').addEventListener('input',count);
   $('tx2').addEventListener('input',count);
@@ -3158,21 +3240,13 @@ function boot(){
   $('btnClear').addEventListener('click',clearAll);
   $('btnGrab').addEventListener('click',grab);
   $('btnKpiClear').addEventListener('click',function(){ KPIV={}; renderKpi(); toast('已清空手工指标，重跑时会重新抓取'); });
+  /* 主人 2026-11-30 定：语音文件转文字入口移到「按下说话」后方（原在英仔抽屉内） */
+  var bsf=$('btnSttFile');
+  if(bsf) bsf.addEventListener('click',function(){ if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick(); else toast('语音模块尚未就绪，请稍候'); });
 
   $('btnDown').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} dl((R.meta.name||'诊断报告')+'_运营诊断报告.html',reportHtml(),'text/html;charset=utf-8'); });
   $('btnPrint').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} window.print(); });
-  $('btnCopy').addEventListener('click',function(){
-    if(!R){toast('请先生成报告');return;}
-    var s=window.getSelection(),r=document.createRange(); r.selectNodeContents($('doc')); s.removeAllRanges(); s.addRange(r);
-    try{ document.execCommand('copy'); toast('报告已复制到剪贴板'); }catch(e){ toast('复制失败，请手动选择'); }
-    s.removeAllRanges();
-  });
-  $('btnCsv').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} dl((R.meta.name||'诊断报告')+'_评分与整改表.csv','\ufeff'+csvOf(),'text/csv;charset=utf-8'); });
-  $('btnJson').addEventListener('click',function(){
-    if(!R){toast('请先生成报告');return;}
-    var b=$('jsonBox'); b.style.display=(b.style.display==='none'||!b.style.display)?'block':'none';
-    if(b.style.display==='block') b.scrollIntoView({behavior:'smooth',block:'nearest'});
-  });
+  /* 主人 2026-11-30 定：复制报告 / 导出评分表 CSV / 查看判定信封 JSON 三项彻底砍掉（btnLead 速览在壳内静态第三位，ensureUI24 绑定） */
 
   $('btnAdmin').addEventListener('click',adminOpen);
   $('btnClose').addEventListener('click',function(){ $('modal').classList.remove('on'); });
@@ -3185,7 +3259,456 @@ function boot(){
   initVoice();
   loadCoverV(); loadCoverX(); applyLayout(); applyHints(); renderCover();
   paintRail(-1);
-  pLog('READY','知识库 v'+KB.meta.ver+' 已装载：'+KB.aspects.map(function(a){return a.code+'('+a.items.length+')';}).join(' ')+'；措施卡 '+IDX.acts.length+' 张。','ok');
+  ensureUI24();                 /* 2.4：三步条 / 进度环 / 折叠 / 领导速览卡骨架 + 四大核心树状图 */
+}
+/* ============ 2.4 UI 增强（主人 2026-11-30 定稿） ============
+   ① UI 混合：录入→诊断→报告三步条 + 次要区块折叠（AI 模型接口 / AI助手 两球不动）
+   ② 进度环（方案B）：放判定过程卡顶部；严禁放右下角（避免与 AI 波动 aiGlow 冲突）
+   ③ 领导版 A4 速览卡（方案A）：run 完成自动弹出；存网页 / 导出 PDF / 存图片 / 转详细报告 / 退出 */
+var NOLEAD='opsdiag.nolead';
+var LEAD_CSS=
+ '.leadCard,.leadCard *{box-sizing:border-box}'+
+ /* 海报化 A4 竖版（主人 2026-11-30 定：A4 比例 210:297；2026-12-01 主人定：深蓝科技风主色调） */
+ '.leadCard{width:min(660px,94vw,calc(88vh * 0.7071));aspect-ratio:210/297;color:#dce8f7;'+
+ 'background:linear-gradient(172deg,#0c2244 0%,#0e2a52 48%,#0a1c38 100%);'+
+ 'border-radius:14px;padding:0 30px 16px;font-size:12.5px;line-height:1.6;overflow-y:auto;scrollbar-width:none;'+
+ 'display:flex;flex-direction:column}'+
+ '.leadCard::-webkit-scrollbar{display:none}'+
+ '#leadOv{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;background:rgba(3,8,16,.8);padding:20px}'+
+ '#leadOv.on{display:flex}'+
+ '#leadOv #leadCard{box-shadow:0 24px 60px rgba(0,0,0,.55);border:1px solid rgba(96,160,255,.35)}'+
+ /* 科技风横幅：深蓝渐变 + 双侧辉光 */
+ '.lpBanner{margin:0 -30px 14px;padding:14px 30px 12px;text-align:center;flex:none;position:relative;'+
+ 'background:linear-gradient(135deg,#0a2f6b 0%,#1153c4 52%,#0b9fd8 100%);border-bottom:1px solid rgba(120,190,255,.4);border-radius:14px 14px 0 0}'+
+ '.lpBanner::after{content:"";position:absolute;inset:0;pointer-events:none;'+
+ 'background:radial-gradient(ellipse at 85% 20%,rgba(120,220,255,.22),transparent 55%),radial-gradient(ellipse at 12% 90%,rgba(60,130,255,.18),transparent 50%)}'+
+ '.lpTag{display:block;width:fit-content;font-size:10.5px;letter-spacing:3px;color:#8fdcff;border:1px solid rgba(130,205,255,.55);border-radius:99px;padding:3px 14px;background:rgba(10,34,70,.55)}'+
+ '.leadCard h1{font-size:19px;margin:9px 0 2px;color:#f2f8ff;letter-spacing:.5px;position:relative;z-index:1}'+
+ '.lpMeta{color:#a9c2e2;font-size:11.5px;margin-bottom:2px;position:relative;z-index:1}'+
+ '.lpMeta2{color:#8fb0d6;font-size:11px;margin-bottom:2px;position:relative;z-index:1}'+
+ '.lpScoreRow{display:flex;gap:16px;align-items:stretch;border:1px solid rgba(96,160,255,.32);border-radius:12px;padding:12px 18px;margin-bottom:12px;'+
+ 'background:linear-gradient(140deg,rgba(23,62,118,.55),rgba(12,34,66,.55));flex-wrap:wrap}'+
+ '.lpScoreBox{display:flex;flex-direction:column;justify-content:center;min-width:100px;text-align:center}'+
+ '.lpScore{font-size:46px;font-weight:700;color:#5fd0ff;line-height:1.05;text-shadow:0 0 18px rgba(95,208,255,.35)}'+
+ '.lpScoreLbl{font-size:11px;color:#a9c2e2;letter-spacing:2px}'+
+ '.lpParts{border-collapse:collapse;font-size:11.5px;flex:1;min-width:280px}'+
+ '.lpParts th,.lpParts td{border:1px solid rgba(96,160,255,.24);padding:5px 8px;text-align:center;background:rgba(9,26,52,.62);color:#cfe0f5}'+
+ '.lpParts th{background:rgba(18,60,120,.8);color:#bfe0ff;font-weight:600}'+
+ '.lpParts td b{color:#5fd0ff}'+
+ '.lpDims{margin:0 0 10px;padding:0 2px}'+
+ '.lpDim{display:flex;align-items:center;gap:10px;margin:6px 0}'+
+ '.lpDimName{width:110px;font-size:12px;color:#e8f1fc;font-weight:600;flex:none}'+
+ '.lpDimTrack{flex:1;height:9px;border-radius:99px;background:rgba(96,160,255,.16);overflow:hidden}'+
+ '.lpDimTrack i{display:block;height:100%;background:linear-gradient(90deg,#2f7bff,#5fd0ff);border-radius:99px}'+
+ '.lpDimVal{width:76px;text-align:right;font-size:11.5px;color:#a9c2e2;flex:none}'+
+ '.lpFixT{font-size:13px;font-weight:700;color:#eaf3ff;margin:2px 0 5px;display:flex;align-items:center;gap:8px}'+
+ '.lpFixT::before{content:"";width:14px;height:3px;border-radius:99px;background:linear-gradient(90deg,#2f7bff,#5fd0ff)}'+
+ '.lpFix{margin:0;padding-left:20px;font-size:12px;color:#cfe0f5}'+
+ '.lpFix li{margin:4px 0}'+
+ '.lpPri{display:inline-block;font-size:10.5px;font-weight:700;color:#fff;background:#e2563f;border-radius:6px;padding:1px 7px;margin-right:6px}'+
+ '.lpFoot{margin-top:auto;text-align:center;font-size:10.5px;color:#8fa6c4;border-top:1px dashed rgba(96,160,255,.3);padding-top:7px;flex:none}'+
+ '.leadOpt{font-size:11.5px;color:#a9c2e2;margin-top:10px;flex:none}'+
+ '.leadOpt label{display:flex;align-items:center;gap:6px;cursor:pointer}'+
+ '.leadBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;flex:none}'+
+ /* 按钮：深蓝浮层上亮字深底（导出图片时按钮行隐藏，海报干净） */
+ '.leadBtns .btn{color:#dce8f7;border:1px solid rgba(120,170,240,.45);background:rgba(14,36,70,.9);padding:6px 12px;font-size:12px}'+
+ '.leadBtns .btn:hover{border-color:#5fd0ff;color:#5fd0ff}'+
+ '.leadBtns .btn.ghost{color:#8fa6c4;background:rgba(14,36,70,.6);border-color:rgba(120,170,240,.25)}'+
+ '.leadBtns .btn.gold{color:#06251c;border-color:transparent;background:linear-gradient(135deg,#57e6c0,#8ff2d9)}';
+var PRINT_CSS=
+ '@media print{'+
+ 'body.leadPrint{background:#fff}'+
+ 'body.leadPrint>*:not(#leadOv){display:none!important}'+
+ 'body.leadPrint #leadOv{position:static;display:block;padding:0;background:#fff}'+
+ 'body.leadPrint #leadOv #leadCard{box-shadow:none;width:100%;max-width:none;aspect-ratio:auto;overflow:visible;padding:0 10px}'+
+ /* 打印走浅色版：深蓝底浏览器默认不打印背景，强制浅色重映射保证 PDF 可读 */
+ 'body.leadPrint #leadOv #leadCard{background:#fff!important;color:#1c2733}'+
+ 'body.leadPrint .leadCard h1{color:#111}body.leadPrint .lpMeta,body.leadPrint .lpMeta2{color:#4a5563}'+
+ 'body.leadPrint .lpBanner{background:#e8f1fc!important}body.leadPrint .lpBanner::after{display:none}'+
+ 'body.leadPrint .lpTag{color:#1153c4;border-color:#9cc4f0;background:#fff}'+
+ 'body.leadPrint .lpScore{color:#1153c4;text-shadow:none}body.leadPrint .lpScoreLbl,body.leadPrint .lpDimVal{color:#4a5563}'+
+ 'body.leadPrint .lpParts th{background:#e4edf8;color:#173a63}body.leadPrint .lpParts td{background:#fff;color:#1c2733}'+
+ 'body.leadPrint .lpParts th,body.leadPrint .lpParts td{border-color:#c4d4e6}'+
+ 'body.leadPrint .lpDimName,body.leadPrint .lpFixT{color:#111}body.leadPrint .lpFix{color:#222}'+
+ 'body.leadPrint .lpDimTrack{background:#e5ecf5}body.leadPrint .lpDimTrack i{background:#2f7bff}'+
+ 'body.leadPrint .lpFoot{color:#666;border-color:#c4d4e6}'+
+ '.leadBtns,.leadOpt{display:none!important}}';
+function makeFold(id,open){
+  var blk=$(id); if(!blk||blk.dataset.folded) return;
+  var h=blk.querySelector('h2'); if(!h) return;
+  blk.dataset.folded='1';
+  var body=document.createElement('div'); body.className='blkBody';
+  while(h.nextSibling) body.appendChild(h.nextSibling);
+  blk.appendChild(body);
+  h.classList.add('blkFold');
+  function set(o){ body.style.display=o?'':'none'; h.classList.toggle('closed',!o); }
+  set(open);
+  h.addEventListener('click',function(){ set(body.style.display==='none'); });
+}
+function openBlk(id){
+  var blk=$(id); if(!blk) return;
+  var b=blk.querySelector('.blkBody'); if(b) b.style.display='';
+  var h=blk.querySelector('h2'); if(h) h.classList.remove('closed');
+}
+/* 2026-11-30 主人定：进度统一由 paintProgress 驱动（paintRail / setAIProgress 两个入口），
+   ringPaint / stepPaint 保留为兼容薄封装 */
+function ringPaint(cur){ paintRail(cur); }
+function stepPaint(cur){ paintRail(cur); }
+function ensureUI24(){
+  if($('stepBar')) return;
+  var st=document.createElement('style'); st.id='st24';
+  st.textContent='#stepBar{display:flex;align-items:center;gap:8px;margin:10px 0 2px;flex-wrap:wrap}'+
+    '#stepBar .stp{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.04)}'+
+    '#stepBar .stp i{font-style:normal;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;font-size:10.5px;background:rgba(255,255,255,.08);color:var(--text)}'+
+    '#stepBar .stp.act{color:var(--gold2);border-color:var(--gold)}#stepBar .stp.act i{background:var(--gold);color:#1b2430}'+
+    '#stepBar .stp.done{color:var(--teal)}#stepBar .stp.done i{background:var(--teal);color:#06231e}'+
+    '#stepBar .stplink{width:22px;height:1px;background:var(--line);display:inline-block}'+
+    '.blkFold{cursor:pointer;user-select:none}.blkFold:hover{color:var(--gold2)}'+
+    '.blkFold::after{content:"收起 ▴";font-size:11px;color:var(--muted);font-weight:400;margin-left:8px}'+
+    '.blkFold.closed::after{content:"展开 ▾"}'+
+    '#pRingWrap{display:flex;align-items:center;gap:12px;margin:2px 0 12px}'+
+    '#pRingWrap svg{flex:none}#pRingBg{fill:none;stroke:rgba(255,255,255,.08);stroke-width:6}'+
+    '#pRing{fill:none;stroke:var(--gold);stroke-width:6;stroke-linecap:round;transition:stroke-dasharray .4s}'+
+    '#pPct{fill:var(--gold2);font-size:13px;font-weight:600}'+
+    '#pStepTxt{font-size:12.5px;color:var(--muted)}'+
+    /* ---- 核心竞争力框架树状图（未诊断态右侧展示；真·树：主干+分支+叶子连线） ---- */
+    '#coreTree{position:relative;border:1px solid var(--line);border-radius:14px;padding:13px 14px 8px;overflow:auto;'+
+    'max-height:660px;transition:max-height .5s ease,opacity .45s ease,transform .45s ease,border-width .45s,padding .45s;'+
+    'background:linear-gradient(to top,rgba(79,240,210,.10),rgba(232,197,132,.06) 42%,rgba(126,179,255,.05))}'+
+    '#coreTree::after{content:"";position:absolute;left:0;right:0;bottom:0;height:64px;pointer-events:none;'+
+    'background:linear-gradient(to top,rgba(79,240,210,.16),transparent)}'+
+    '#coreTree.off{max-height:0;opacity:0;transform:translateY(-10px);padding-top:0;padding-bottom:0;border-width:0;pointer-events:none}'+
+    '.ctRoot{display:block;width:fit-content;font-size:12.5px;font-weight:700;color:#061018;'+
+    'background:linear-gradient(135deg,#e8c584,#f6e2b8);border-radius:10px;padding:5px 13px;position:relative;z-index:1}'+
+    '.ctRoot::after{content:"";position:absolute;left:7px;top:100%;height:9px;border-left:1px solid rgba(232,197,132,.6)}'+
+    '.ctBranch{position:relative;padding-left:18px}'+
+    '.ctBranch::before{content:"";position:absolute;left:0;top:0;height:100%;border-left:1px solid rgba(232,197,132,.55)}'+
+    '.ctBranch:last-child::before{height:24px}'+
+    '.ctFold{list-style:none;margin:0;padding:0}'+
+    '.ctFold>summary{list-style:none;cursor:pointer;user-select:none}'+
+    '.ctFold>summary::-webkit-details-marker{display:none}'+
+    '.ctDim{position:relative;display:flex;align-items:baseline;gap:8px;padding:4px 11px;margin:3px 0 0;'+
+    'border:1px solid rgba(232,197,132,.30);border-radius:10px;background:rgba(232,197,132,.08);z-index:1}'+
+    '.ctDim::before{content:"";position:absolute;left:-18px;top:50%;width:18px;border-top:1px solid rgba(232,197,132,.55)}'+
+    '.ctDim::after{content:"";position:absolute;left:-19px;top:50%;width:5px;height:5px;border-radius:50%;'+
+    'background:#e8c584;transform:translate(-50%,-50%)}'+
+    '.ctDim b{font-size:12.5px;color:var(--gold2);font-weight:600}'+
+    '.ctDim b::before{content:"▸";color:var(--gold);font-size:10px;margin-right:6px;display:inline-block;transition:transform .2s}'+
+    '.ctFold[open] .ctDim b::before{transform:rotate(90deg)}'+
+    '.ctDim i{font-style:normal;font-size:10.5px;color:var(--muted);margin-left:auto;flex:none}'+
+    '.ctLeaves{padding-left:14px;margin-bottom:1px}'+
+    /* 2026-12-01 主人定：二级维度这一层也要能往下点——原生 details 折叠，展开显示该维度已有的说明（不新增内容） */
+    '.ctLeafFold{position:relative;list-style:none;margin:0;padding:0}'+
+    '.ctLeafFold>summary{list-style:none;cursor:pointer;user-select:none}'+
+    '.ctLeafFold>summary::-webkit-details-marker{display:none}'+
+    '.ctLeafFold::before{content:"";position:absolute;left:0;top:0;height:100%;border-left:1px solid rgba(126,179,255,.45)}'+
+    '.ctLeafFold:last-child::before{height:10px}'+
+    '.ctLeaf{position:relative;font-size:11.5px;color:var(--text);padding:1px 0 1px 14px;z-index:1}'+
+    '.ctLeaf::after{content:"";position:absolute;left:0;top:50%;width:14px;border-top:1px solid rgba(126,179,255,.45)}'+
+    '.ctDot{position:absolute;left:12px;top:50%;width:4px;height:4px;border-radius:50%;background:#7eb3ff;transform:translate(-50%,-50%)}'+
+    '.ctLeaf b{font-weight:500}'+
+    '.ctLeaf b::before{content:"▸";color:#7eb3ff;font-size:9px;margin-right:5px;display:inline-block;transition:transform .2s}'+
+    '.ctLeafFold[open] .ctLeaf b::before{transform:rotate(90deg)}'+
+    '.ctLeaf em{font-style:normal;font-size:10.5px;color:var(--muted);margin-left:6px}'+
+    '.ctLeafDesc{margin:3px 0 7px 14px;padding:6px 10px;font-size:10.5px;line-height:1.55;color:var(--muted);'+
+    'background:rgba(126,179,255,.07);border-left:2px solid rgba(126,179,255,.4);border-radius:0 8px 8px 0;position:relative;z-index:1}'+
+    /* 2026-12-01 主人定：三级展开展示《项目执行与考核范围》原文编号列表 */
+    '.ctLeafTitle{font-size:9.5px;font-weight:600;color:#7eb3ff;letter-spacing:.5px;margin-bottom:3px}'+
+    '.ctScope{margin:2px 0 0;padding-left:17px;list-style:decimal outside}'+
+    '.ctScope li{margin:1.5px 0;font-size:10px;line-height:1.5;color:var(--muted)}'+
+    '.ctScope li::marker{color:#7eb3ff;font-weight:600}'+
+    '#pRingWrap,#plog{transition:opacity .4s ease,transform .4s ease}'+
+    '#pRingWrap.off{opacity:0;transform:translateY(8px);pointer-events:none}'+
+    '#plog.off{display:none}'+
+    '#pRing.ai{animation:pulse 1.4s infinite}'+
+    LEAD_CSS+PRINT_CSS;
+  document.head.appendChild(st);
+  /* 三步条：journey 之后 */
+  var jy=document.querySelector('.journey');
+  if(jy&&!$('stepBar')){
+    var sb=document.createElement('div'); sb.id='stepBar';
+    jy.parentNode.insertBefore(sb,jy.nextSibling);
+  }
+  /* 进度环：判定过程卡顶部（h2 之后），严禁右下角 */
+  var bp=$('bProc');
+  if(bp&&!$('pRingWrap')){
+    var rw=document.createElement('div'); rw.id='pRingWrap';
+    rw.innerHTML='<svg viewBox="0 0 64 64" width="58" height="58" role="img" aria-label="诊断进度">'+
+      '<circle id="pRingBg" cx="32" cy="32" r="26"/>'+
+      '<circle id="pRing" cx="32" cy="32" r="26" transform="rotate(-90 32 32)" stroke-dasharray="0 999"/>'+
+      '<text id="pPct" x="32" y="36" text-anchor="middle">0%</text></svg>'+
+      '<div id="pStepTxt">待开始</div>';
+    var h2=bp.querySelector('h2');
+    if(h2&&h2.parentNode===bp) bp.insertBefore(rw,h2.nextSibling); else bp.insertBefore(rw,bp.firstChild);
+  }
+  /* 折叠：补充信息 / 覆盖度检查（关键指标本就是 details） */
+  makeFold('bSupp',false); makeFold('bCover',false);
+  /* 领导速览卡浮层骨架 */
+  if(!$('leadOv')){
+    var ov=document.createElement('div'); ov.id='leadOv';
+    ov.innerHTML='<div id="leadCard" class="leadCard"></div>';
+    document.body.appendChild(ov);
+  }
+  /* 报告工具栏「速览」按钮：壳内静态第三位，这里只绑事件 */
+  var lb=$('btnLead');
+  if(lb&&!lb.dataset.bound){
+    lb.dataset.bound='1';
+    lb.addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} showLead(R,true); });
+  }
+  /* ---- 核心竞争力框架分级树（未诊断态右侧展示，2026-11-30 主人定） ----
+     数据来源：《00-核心竞争力打造流程》首页框架（4 大维度 + 20 二级维度 + 权重），
+     标题上移到判定过程卡 h2 行、树内不再放说明文字；非评分项、不含具体项目数据 */
+  if(!$('coreTree')){
+    /* 2026-12-01 主人纠正：三级展开显示 Excel《00-核心竞争力打造流程》Sheet1
+       E 列「项目执行与考核范围」原文逐条编号，不是知识库卷01的审查要点。
+       逐字来源：_kb_intake/00-核心竞争力打造流程_全文转写.md §二 主框架表（E 列，行 5–21）；
+       序号由 ol 生成、条目仅去掉原文「1、」前缀与末尾「；」以外的部分一律不改，零编造。
+       行 21 加分项原文三条合写，按二级维度拆为 风险预防 / 项目创新 / 客户表彰 各一条。 */
+    var CORE=[
+      {n:'极致的现场管理（SQCDV+α）', w:'35', d:'用最专业的业务能力，打造极致的现场，给现场最佳的外包管理体验',
+       kids:[['安全管理（Safety）','全面细致、分层设计；将安全要求融入常态化管理',[
+         '安全制度体系建设、安全管理组织架构设定；','定期安全教育、安全培训；','现场日常安全巡查与点检；',
+         '现场安全风险评估、排查与应急预案设定；','自主实施或配合客户进行安全演练；','客户安全管理KPI指标达成；']],
+             ['品质管理（Quality）','以近乎苛责的态度对待每一个质量要求，让每一个动作标准、每一件产品达标',[
+         '（生产）质量目标设定；','（生产）质量过程控制、（生产）质量异常处理；','（生产）客诉处理、（生产）质量问题改善；',
+         '（运营服务）质量沟通、（运营服务）质量客户评价；','客户质量目标达成、质量要求KPI达成；']],
+             ['成本管理（Cost）','用最精细的成本管理，为每一分投入创造价值',[
+         '项目成本规划、项目预算管理；','项目运营成本过程控制；','生产效率提升，产能提升，人均产值提升；',
+         '内部管理效率提升、管理成本降低；','定期成本分析、成本决算复盘；']],
+             ['交付管理（Delivery）','100%极速响应、100%交付达成',[
+         '明确客户交付验收标准、交付目标设定；','交付进度管控；','交付未达成应急预案；',
+         '客户（产品）交付目标达成、交付KPI达成；']],
+             ['目视化管理（Visual）','好的管理，一眼可见',[
+         '项目标准管理制度搭建、标准化管理台账；','现场运营公告看板、现场运营数据（状态）看板；',
+         '现场5S、生产作业环境管理；','员工工作状态、仪容仪表管理，良好精神风貌；']],
+             ['精益服务（α）','永远为 1% 的进步努力',[
+         '（生产）现场持续精益改善；','运营流程改善，服务流程改善；','开展项目全员参与的改善活动；','承担客户赋予的更多管理职责；']]]},
+      {n:'无敌的外包铁军（HEART+Δ）', w:'35', d:'以最走心的人文关怀，搭建无敌的铁军，给员工家一般的温暖',
+       kids:[['人文关怀（Humanistic Care）','好的团队，从走心的关怀开始',[
+         '日常员工关系维护、走心员工关怀；','组织特色员工活动；','集体住宿员工生活关怀、基层核心员工生活关怀；',
+         '定期员工家访、员工情况深度了解；','设置项目关怀基金，员工家庭、生活重大变故关怀；']],
+             ['教育训练（Education & Training）','不仅做筛选，还要做培养，让优秀的员工从项目上成长',[
+         '员工入职培训，三级教育培训；','配合客户完成指定培训；','风险、安全、质量等定期预防性教育；',
+         '在岗技能培训，多能工培养；','为员工提供职业教育、学历深造机会；']],
+             ['纪律规范（Attitude）','立得住规矩、守得住底线，用高素养赢得信赖',[
+         '项目员工手册制定；','员工纪律规范，员工权益定期教育宣导；','员工现场工作纪律管理；',
+         '反腐败反贿赂、个人职业操守、道德行为规范定期教育；']],
+             ['薪酬福利（Reward & Salary）','准时、准确、有特色，让员工有安家的底气与成长的动力',[
+         '创造条件实施阶梯薪资、弹性薪资；','实施员工绩效考核，实施绩效薪酬体系；','特色、走心员工福利；精选节假日福利；',
+         '定期开展评优表彰并发放激励；']],
+             ['团队建设（Team Building）','拒绝内耗、团队向心，以文化建设团队',[
+         '团队组织架构搭建、岗位职责明确；','团队文化建设、团队融合；','集团文化在项目中贯彻；',
+         '定期团队内部会议（日会、周会、月会、交接班会）；']],
+             ['职业晋升（Δ）','好的工作不止有钱，也有前途',[
+         '员工管理能力针对性培养；','提供基层员工至班组长晋升机会；','定期考察班组长管理能力，晋升管理层；',
+         '基层管理干部项目间调动、交叉学习；']]]},
+      {n:'卓越的招聘交付', w:'20', d:'用最高效的多元招聘，提供卓越的交付，让项目保持优秀的竞争力',
+       kids:[['自招能力','最可靠的供应商，是团队自己',[
+         '建立项目人才库、项目员工（离职）蓄水池；','自招团队培训与能力提升；','创新招聘形式；']],
+             ['招聘成本','将招聘视为生产的一环，永远可以精益求精',[
+         '招聘成本控制目标设定；','定期招聘成本复盘；','招聘降本措施落实；','招聘供应渠道管理，优胜劣汰；']],
+             ['招聘速度','标准、规范、有温度，把经验写进流程',[
+         '制定客户招聘需求响应与派单机制；','标准招聘SOP；','渠道、院校供应商定期维护；',
+         '客户（招聘）交付目标达成、招聘速度相关KPI达成；']]]},
+      {n:'领先的IT系统', w:'10', d:'用最前沿的数字化工具，借助领先的系统，赋能项目快而精的管理',
+       kids:[['数据闭环','用数智化重塑数据体系，让管理更科学（未达标则评星一票否决）',[
+         '完全落实集团IT功能部署要求（考勤、电子签等）；','系统与数据操作及时、完整、准确，达成数据闭环；']]]},
+      {n:'其他加分项', w:'5', d:'运营中的额外贡献',
+       kids:[['风险预防','发现经营风险，避免更大损失',[
+         '风险预防：在项目运营中发现客户经营风险，避免公司遭受更大损失；']],
+             ['项目创新','总结运用创新性的工具方法、流程制度、政策机制',[
+         '项目创新：在运营中总结运用创新性的工具方法、流程制度、政策机制等；']],
+             ['客户表彰','获得书面表彰或供应商评价奖项/奖牌',[
+         '客户表彰：运营期间获得客户书面表彰，或客户供应商评价奖项/奖牌；']]]}
+    ];
+    var ct=document.createElement('div'); ct.id='coreTree';
+    var h='<div class="ctRoot">核心竞争力体系</div>';
+    h+='<div class="ctTreeWrap">';
+    CORE.forEach(function(c){
+      /* 2026-12-01 主人定：默认收起，点击一级维度展开下一级（details 原生折叠，保留树形连线） */
+      h+='<div class="ctBranch"><details class="ctFold"><summary class="ctDim" title="'+esc(c.d)+'"><b>'+esc(c.n)+'</b><i>权重 '+esc(c.w)+' · '+c.kids.length+' 项</i></summary>'
+        +'<div class="ctLeaves">';
+    c.kids.forEach(function(k){
+      var scope=k[2]||[], body;
+      if(scope.length){
+        body='<div class="ctLeafTitle">项目执行与考核范围</div><ol class="ctScope">'
+          +scope.map(function(s){ return '<li>'+esc(s)+'</li>'; }).join('')+'</ol>';
+      } else body=esc(k[1]);   /* 降级：无考核范围原文时显示框架首页二级理念 */
+      h+='<details class="ctLeafFold"><summary class="ctLeaf"><i class="ctDot"></i><b>'+esc(k[0])+'</b></summary>'
+        +'<div class="ctLeafDesc">'+body+'</div></details>';
+    });
+      h+='</div></details></div>';
+    });
+    h+='</div>';
+    h+='<div style="font-size:10.5px;color:var(--muted);padding:5px 2px 2px;line-height:1.55;position:relative;z-index:1">'
+      +'关键数据指标：客户满意度 / 客户考核KPI达成 / 员工满意度 / 离职率 / 内荐率 / 项目自招率 / 招聘费占比<br/>'
+      +'一票否决：数据闭环执行缺失 · 发生严重风控事件 · 反腐审计不合格</div>';
+    ct.innerHTML=h;
+    var bp2=$('bProc');
+    var h22=bp2&&bp2.querySelector('h2');
+    if(bp2&&h22) bp2.insertBefore(ct,h22.nextSibling); else if(bp2) bp2.insertBefore(ct,bp2.firstChild);
+  }
+  treeMode(true);               /* 初始为未诊断态：树状图展示 */
+  paintRail(-1);
+}
+/* 未诊断 ↔ 诊断中 右侧内容切换（过渡动画自然：树状图 max-height 收起 + 渐隐）
+   标题联动（2026-11-30 主人定）：未诊断显示「核心竞争力四大维度」，开始诊断切回「判定过程」 */
+function treeMode(idle){
+  var ct=$('coreTree'), pw=$('pRingWrap'), pl=$('plog'), ia=$('idleArt');
+  if(ct){ ct.classList.toggle('off',!idle); }
+  if(pw){ pw.classList.toggle('off',idle); }
+  if(pl){ pl.classList.toggle('off',idle); }
+  if(ia) ia.style.display='none';   /* 空态指引文字由树状图取代 */
+  var bp=$('bProc'), h2=bp&&bp.querySelector('h2');
+  /* 2026-12-01 主人定：标题右侧小字删除，两态都只留纯标题 */
+  if(h2) h2.innerHTML=idle?'核心竞争力四大维度':'判定过程';
+}
+/* ---- 领导版 A4 速览卡 ---- */
+function leadAgg(R){
+  var kb=(window.__diag&&window.__diag.getKB)?window.__diag.getKB():{};
+  var names={}; (kb.aspects||[]).forEach(function(a){ names[a.code]=a.name; });
+  var agg={},order=[];
+  (R.score.rows||[]).forEach(function(o){
+    var code=(o.row&&o.row.aspect)||'—';
+    if(!agg[code]){ agg[code]={g:0,m:0}; order.push(code); }
+    if(o.state==='NA') return;
+    agg[code].g+=(o.got||0); agg[code].m+=(o.row.max||0);
+  });
+  return order.map(function(c){ return {code:c,name:names[c]||c,g:Math.round(agg[c].g*10)/10,m:Math.round(agg[c].m*10)/10}; });
+}
+function leadInner(R){
+  var m=R.meta||{};
+  var P=R.parts||{};
+  var base=Math.round(((P.P1||0)+(P.P2||0)+(P.P3||0))*100)/100;
+  var dims=leadAgg(R);
+  var fx=(R.fixes||[]).slice(0,3);
+  /* 亮点 TOP3（2026-11-30 主人定：速览卡增加亮点描述）；R.hl 为门槛判定后的亮点候选 */
+  var hls=(R.hl||[]).filter(function(x){return x.level==='亮点'||x.level==='阶段性成效';}).slice(0,3);
+  var h='';
+  /* 海报头：横幅（标签靠左，文案改「诊断速览」——2026-11-30 主人定） */
+  h+='<div class="lpBanner"><div class="lpTag">诊断速览</div>';
+  h+='<h1>'+esc(m.name||'未命名项目')+'</h1>';
+  var metaBits=[];
+  if(m.type&&m.type!=='—') metaBits.push('管理形态 '+m.type);
+  if(m.head&&m.head!=='—') metaBits.push('人数 '+m.head);
+  if(m.date) metaBits.push('评分日期 '+m.date);
+  /* 2026-12-01 主人定：元信息拆两行——第一行 管理形态/人数/评分日期，「配置 …」单起一行；空值（—）不占位 */
+  h+='<div class="lpMeta">'+esc(metaBits.join(' · ')||'')+'</div>';
+  if(m.conf&&m.conf!=='—') h+='<div class="lpMeta2">'+esc('配置 '+m.conf)+'</div>';
+  h+='</div>';
+  h+='<div class="lpScoreRow">'+
+     '<div class="lpScoreBox"><span class="lpScore">'+R.total+'</span><span class="lpScoreLbl">综合得分</span></div>'+
+     /* 2026-12-01 主人定：Part.1/2/3 直接写中文名（关键指标/现场查验/满意度评价） */
+     '<table class="lpParts"><tr><th>关键指标</th><th>现场查验</th><th>满意度评价</th><th>合计</th><th>系数 K</th><th>加分</th><th>总分</th></tr>'+
+     '<tr><td>'+P.P1+'</td><td>'+P.P2+'</td><td>'+P.P3+'</td><td>'+base+'</td><td>× '+R.K+'</td><td>+'+P.P4+'</td><td><b>'+R.total+'</b></td></tr></table>'+
+     '</div>';
+  h+='<div class="lpDims">'+dims.map(function(d){
+    var p=d.m?Math.round(d.g/d.m*100):0;
+    return '<div class="lpDim"><span class="lpDimName">'+esc(d.name||d.code)+'</span>'+
+      '<span class="lpDimTrack"><i style="width:'+p+'%"></i></span>'+
+      '<span class="lpDimVal">'+d.g+' / '+d.m+'</span></div>';
+  }).join('')+'</div>';
+  if(hls.length){
+    h+='<div class="lpFixT">亮点 TOP '+hls.length+'</div><ol class="lpFix lpHl">';
+    hls.forEach(function(x){
+      h+='<li>'+esc(String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,''))+'</li>';
+    });
+    h+='</ol>';
+  }
+  if(fx.length){
+    h+='<div class="lpFixT">重点整改 TOP '+fx.length+'</div><ol class="lpFix">';
+    fx.forEach(function(f){
+      var actn=(f.primary&&f.primary.todo)?'措施待补充':((f.primary&&f.primary.act&&f.primary.act.act&&f.primary.act.act.n)?f.primary.act.act.n:'');
+      h+='<li><span class="lpPri">'+esc(f.pri||'')+'</span>'+esc(f.thing||'')+(actn?(' —— 措施：'+esc(actn)):'')+'</li>';
+    });
+    h+='</ol>';
+  }
+  h+='<div class="lpFoot">AI运营专家智能体 · 详细判定过程与整改清单见完整报告</div>';
+  return h;
+}
+function leadDocHtml(R){
+  var m=R.meta||{};
+  var nm=(m.name||'诊断报告')+'_领导速览';
+  return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<title>'+esc(nm)+'</title><style>body{background:#0b1e3a;margin:0;padding:24px;display:flex;justify-content:center}'+LEAD_CSS+'</style></head>'+
+    '<body><div class="leadCard">'+leadInner(R)+'</div></body></html>';
+}
+function loadH2C(ok,fail){
+  if(window.html2canvas) return ok();
+  var s=document.createElement('script');
+  s.src='https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+  s.onload=ok; s.onerror=fail;
+  document.head.appendChild(s);
+}
+function leadImg(R){
+  loadH2C(function(){
+    var card=$('leadCard');
+    /* 2026-12-01 主人定：导出图片不完整修缮——卡片为 A4 比例 + 内部滚动，内容超高时
+       html2canvas 只截到可视区（顶部横幅被滚出）。截图前临时解除高度约束并归零滚动，
+       隐藏选项/按钮行使海报干净，截完立即恢复现场 */
+    var bak={ar:card.style.aspectRatio,h:card.style.height,mh:card.style.maxHeight,ov:card.style.overflow};
+    card.style.aspectRatio='auto'; card.style.height='auto'; card.style.maxHeight='none'; card.style.overflow='visible';
+    card.scrollTop=0;
+    var opt=card.querySelector('.leadOpt'), btns=card.querySelector('.leadBtns');
+    if(opt) opt.style.display='none';
+    if(btns) btns.style.display='none';
+    var restore=function(){
+      card.style.aspectRatio=bak.ar; card.style.height=bak.h; card.style.maxHeight=bak.mh; card.style.overflow=bak.ov;
+      if(opt) opt.style.display='';
+      if(btns) btns.style.display='';
+    };
+    window.html2canvas(card,{scale:2,backgroundColor:'#0b1e3a'}).then(function(cv){
+      restore();
+      cv.toBlob(function(b){
+        if(!b){ toast('图片生成失败，可改用「导出 PDF」'); return; }
+        var a=document.createElement('a');
+        a.href=URL.createObjectURL(b);
+        a.download=(R.meta.name||'诊断报告')+'_领导速览.png';
+        a.click();
+        setTimeout(function(){ URL.revokeObjectURL(a.href); },3000);
+        toast('速览卡图片已保存');
+      },'image/png');
+    },function(){
+      restore();
+      toast('图片渲染失败，可改用「导出 PDF」');
+    });
+  },function(){
+    toast('图片组件加载失败（网络受限），可改用「导出 PDF」');
+  });
+}
+function showLead(R,force){
+  if(!R) return;
+  if(!force&&localStorage.getItem(NOLEAD)){ toast('领导速览已设为不自动弹出，可点报告工具栏「速览」再次打开'); return; }
+  var ov=$('leadOv'); if(!ov) return;
+  var card=$('leadCard'); if(!card) return;
+  card.innerHTML=leadInner(R)+
+    '<div class="leadOpt"><label><input type="checkbox" id="leadNoMore" '+(localStorage.getItem(NOLEAD)?'checked':'')+' style="width:auto" /> 下次生成后不再自动弹出</label></div>'+
+    '<div class="leadBtns">'+
+    '<button class="btn gold" id="leadHtml" type="button">存网页</button>'+
+    '<button class="btn" id="leadPdf" type="button">导出 PDF</button>'+
+    '<button class="btn" id="leadImg2" type="button">存图片</button>'+
+    '<button class="btn" id="leadDetail" type="button">转详细报告</button>'+
+    '<button class="btn ghost" id="leadClose" type="button">退出</button>'+
+    '</div>';
+  ov.classList.add('on');
+  $('leadNoMore').addEventListener('change',function(){
+    if(this.checked) localStorage.setItem(NOLEAD,'1'); else localStorage.removeItem(NOLEAD);
+  });
+  $('leadClose').onclick=function(){ ov.classList.remove('on'); document.body.classList.remove('leadPrint'); };
+  $('leadDetail').onclick=function(){
+    ov.classList.remove('on');
+    var d=$('doc');
+    if(d) window.scrollTo({top:(d.getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'});
+  };
+  $('leadHtml').onclick=function(){ dl((R.meta.name||'诊断报告')+'_领导速览.html',leadDocHtml(R),'text/html;charset=utf-8'); };
+  $('leadPdf').onclick=function(){
+    document.body.classList.add('leadPrint');
+    var done=function(){ document.body.classList.remove('leadPrint'); window.removeEventListener('afterprint',done); };
+    window.addEventListener('afterprint',done);
+    window.print();
+    setTimeout(done,1500);
+  };
+  $('leadImg2').onclick=function(){ leadImg(R); };
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
 window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},mdVols:mdVols,applyMd:applyMd,applyLayout:applyLayout,reportHtml:reportHtml,
@@ -3195,6 +3718,8 @@ window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},m
   judge:judge,methodsFor:methodsFor,scanRedFlags:scanRedFlags,buildEvals:buildEvals,
   /* 2026-10-27 新增：供 AI 增强模块（05_llm.js）调用的接口 */
   toast:toast,esc:esc,renderCover:renderCover,
+  aiDone:reportReady,           /* 2.4：AI 融入完成/失败回调 → 环 100%、展示报告、弹速览（主人 2026-11-30 定） */
+  aiProgress:setAIProgress,     /* 2026-11-30 主人定：AI 实际进度回传（90→99% 随阶段推进），与规则进度对应 */
   cover:function(){return CV;},coverRows:function(){return CV?CV.rows:[];},coverX:function(){return COVERX;},
   coverXSet:function(k,v){ if(v) COVERX[k]=v; else delete COVERX[k]; saveCoverX(); },
   mergeSupplements:mergeSupplements,

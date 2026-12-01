@@ -37,13 +37,22 @@ const TEXT = '走访客户：苏州精控电子有限公司。项目经理张伟
     const onCls1 = await p.getAttribute('#aiFab', 'class');
     ck('2 初始未开启', (onCls1 || '').indexOf('on') < 0, onCls1);
 
-    /* 录入并生成报告 */
+    /* 录入并生成报告（2.4：补充信息默认折叠 → 先验证折叠再展开填写） */
     await p.fill('#mName', '华东智能制造外包项目');
     await p.fill('#tx', TEXT);
+    ck('2b 补充信息默认折叠', await p.isHidden('#tx2'));
+    await p.click('#bSupp h2');
+    await wait(250);
     await p.fill('#tx2', '客户：苏州精控电子有限公司；对接人：张伟经理。要求补员周期压缩到 7 天。');
     await p.click('#btnRun');
     await wait(2000);
     ck('3 报告已生成', (await p.textContent('#rptTag') || '').indexOf('分') >= 0);
+    /* 2.4 新增：进度环 / 三步条 / 领导速览卡 */
+    ck('3b 领导速览卡自动弹出', await p.evaluate(() => document.getElementById('leadOv') && document.getElementById('leadOv').classList.contains('on')));
+    ck('3c 进度环到 100%', ((await p.textContent('#pPct')) || '').indexOf('100') >= 0);
+    ck('3d 三步条全部点亮', (await p.$$('#stepBar .stp.done')).length === 3);
+    await p.click('#leadClose');
+    await wait(300);
     ck('4 未开启时报告无「大模型」标记', (await p.$$('#doc .srcTag.ai')).length === 0);
     ck('5 覆盖度面板无散落 AI 按钮', (await p.$$('[data-aigap]')).length === 0);
     ck('6 整改表无 AI 改写按钮', (await p.$$('#doc .aifix')).length === 0);
@@ -91,9 +100,16 @@ const TEXT = '走访客户：苏州精控电子有限公司。项目经理张伟
     await p.locator('#aiSumBox').screenshot({ path: path.join(__dirname, 'm_sum.png') });
     await p.locator('#doc').screenshot({ path: path.join(__dirname, 'm_fix.png') });
 
-    /* 再次生成报告：应再次自动融入 */
+    /* 再次生成报告：应再次自动融入（先关掉 AI 完成后自动弹出的速览卡浮层，避免拦截点击） */
     await p.keyboard.press('Escape');
     await wait(300);
+    await p.evaluate(() => {
+      const c = document.getElementById('leadClose');
+      if (c) c.click();
+      const ov = document.getElementById('leadOv');
+      if (ov && ov.classList.contains('on')) ov.classList.remove('on');
+    });
+    await wait(200);
     await p.click('#btnRun');
     await wait(6000);
     ck('17 重新生成报告自动再次融入', (await p.$$('#doc .srcTag.ai')).length >= 2

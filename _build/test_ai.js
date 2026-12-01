@@ -95,8 +95,8 @@ function fetchStub(url, opt) {
   D.getElementById('aiFab').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await wait(200);
   ck('12 点击悬浮球打开配置面板', !!D.getElementById('aiBase') && !!D.getElementById('aiOn'));
-  ck('13 面板含测试/保存/忘记/立即诊断/追问', !!D.getElementById('aiTest') && !!D.getElementById('aiSave')
-    && !!D.getElementById('aiForget') && !!D.getElementById('aiNow') && !!D.getElementById('aiAskBtn'));
+  ck('13 面板含测试/保存/忘记/立即诊断（语音模型字段已删——跟随大模型预设）', !!D.getElementById('aiTest') && !!D.getElementById('aiSave')
+    && !!D.getElementById('aiForget') && !!D.getElementById('aiNow') && !D.getElementById('aiSttM'));
 
   /* 开启开关：已有报告 → 立即融入（静默，写入报告本体） */
   const tagBase = (D.getElementById('rptTag') || {}).textContent || '';
