@@ -16,6 +16,56 @@ function ymd(d){var x=d?new Date(d):new Date();return x.getFullYear()+'-'+pad(x.
 function addDays(base,n){var d=base?new Date(base):new Date();d.setDate(d.getDate()+n);return ymd(d);}
 function round1(n){return Math.round(n*10)/10;}
 function uniq(a){var o={},r=[];a.forEach(function(x){if(!o[x]){o[x]=1;r.push(x);}});return r;}
+/* 主人 2026-12-01 定：同一件事只说一次（速览/详细报告写作去重，《写作要求》§十三）
+   归一化后比较句子主干；互相包含或关键短语重合即视为同一件事。 */
+function normThing(s){
+  return String(s==null?'':s)
+    .replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'')
+    .replace(/^［成效］\s*/,'').replace(/^\[P[0-3]\]\s*/,'')
+    .replace(/^\d+[\.、．]\s*/,'')
+    .replace(/【[^】]*】/g,'').replace(/\[[^\]]*\]/g,'')
+    .replace(/[，,。；;：:、\s\-—～~（）()「」『』“”"'！!？?]/g,'')
+    .toLowerCase();
+}
+function sameThing(a,b){
+  var x=normThing(a), y=normThing(b);
+  if(!x||!y) return false;
+  if(x===y) return true;
+  if(x.length>=6&&y.length>=6&&(x.indexOf(y)>=0||y.indexOf(x)>=0)) return true;
+  /* 最长公共子串：句子主干 / 关键数值短语重合也算同一件事 */
+  var best=0, prev=[], cur=[], i, j;
+  for(i=0;i<x.length;i++){
+    cur=[];
+    for(j=0;j<y.length;j++){
+      if(x.charAt(i)===y.charAt(j)){ cur[j]=(prev[j-1]||0)+1; if(cur[j]>best) best=cur[j]; }
+    }
+    prev=cur;
+  }
+  return best>=Math.max(8,Math.floor(Math.min(x.length,y.length)*0.6));
+}
+/* 列表内去重：重复项合并到信息更完整的一条（「可放在一起说，但不要重复」） */
+function dedupTexts(list){
+  var out=[];
+  (list||[]).forEach(function(t){
+    var s=String(t==null?'':t); if(!s) return;
+    var hit=-1;
+    for(var i=0;i<out.length;i++){ if(sameThing(out[i],s)){ hit=i; break; } }
+    if(hit<0){ out.push(s); return; }
+    if(normThing(s).length>normThing(out[hit]).length) out[hit]=s;
+  });
+  return out;
+}
+/* 对象数组按 .t 去重（亮点候选）：保留原优先级/依据，只把更完整的表述合并进来 */
+function dedupHl(list){
+  var keep=[];
+  (list||[]).forEach(function(h){
+    var dup=null;
+    keep.forEach(function(k){ if(!dup&&sameThing(k.t,h.t)) dup=k; });
+    if(!dup){ keep.push(clone(h)); return; }
+    if(normThing(h.t).length>normThing(dup.t).length) dup.t=String(h.t);
+  });
+  return keep;
+}
 function splitList(s){return String(s||'').split(/[、,，;；\n\r]+/).map(function(x){return x.trim();}).filter(Boolean);}
 function inArr(a,b){for(var i=0;i<b.length;i++){if(a.indexOf(b[i])>=0)return b[i];}return null;}
 function toast(m){var t=$('toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on');},2200);}
@@ -877,20 +927,37 @@ function topHl(hls,n){
   });
   groups.forEach(function(g){ g.items.sort(function(a,b){return b.gate-a.gate;}); });
   groups.sort(function(a,b){return (b.items[0]?b.items[0].gate:0)-(a.items[0]?a.items[0].gate:0);});
+  /* 主人 2026-12-01 定：优势栏同一件事只列一条；去重后不足 n 条时用后续维度组补足，不凑重复项 */
   var out=[];
-  groups.slice(0,n).forEach(function(g){
-    var h=g.items[0];
-    out.push((h.level==='阶段性成效'?'［成效］':'')+'【'+g.dim+'】'+briefTxt(h.t));
-  });
+  for(var gi=0;gi<groups.length&&out.length<n;gi++){
+    var g=groups[gi], h=g.items[0];
+    var line=(h.level==='阶段性成效'?'［成效］':'')+'【'+g.dim+'】'+briefTxt(h.t);
+    var dup=false;
+    out.forEach(function(o){ if(sameThing(o,line)) dup=true; });
+    if(!dup) out.push(line);
+  }
   return out;
 }
 function focusTop(F,hls,n){
   var rank={P0:0,P1:1,P2:2,P3:3};
   var fs=F.slice().sort(function(a,b){return (rank[a.pri]-rank[b.pri])||(b.stars-a.stars);});
-  var out=fs.slice(0,n).map(function(f){return '['+f.pri+'] '+f.thing;});
+  /* 主人 2026-12-01 定：重点提升栏只写「提升方向与动作」，不抄写不足栏的问题原文（《写作要求》§十三） */
+  var out=[];
+  fs.forEach(function(f){
+    if(out.length>=n) return;
+    var a=(f.primary&&!f.primary.todo&&f.primary.act&&f.primary.act.act)?f.primary.act.act.n:'';
+    var line='['+f.pri+'] '+(a?('推进「'+a+'」'):(f.dimName+'专项提升'));
+    var dup=false;
+    out.forEach(function(o){ if(sameThing(o,line)) dup=true; });
+    if(!dup) out.push(line);
+  });
   if(out.length<n && hls.length){
-    hls.slice(0,n-out.length).forEach(function(h){
-      out.push('［优势深化］将「'+briefTxt(h.t).slice(0,40)+'」经验固化为标准做法并沉淀案例');
+    hls.forEach(function(h){
+      if(out.length>=n) return;
+      var line='［优势深化］将「'+briefTxt(h.t).slice(0,40)+'」经验固化为标准做法并沉淀案例';
+      var dup=false;
+      out.forEach(function(o){ if(sameThing(o,line)) dup=true; });
+      if(!dup) out.push(line);
     });
   }
   return out;
@@ -1252,8 +1319,10 @@ function run(){
   pLog('S6','判定标准A：红灯扫描命中 '+RFH.length+' 条'+(rfAdded?'（其中 '+rfAdded+' 条由全量扫描补录为 P0）':'')+'；整改事项 '+F.length+' 项。', RFH.length?'warn':'ok');
 
   // 亮点 → Part.4 加分项
-  var hlAll=E.hls.filter(function(h){return h.level==='亮点'||h.level==='阶段性成效';})
-                 .sort(function(a,b){return b.gate-a.gate;});
+  var hlAll=dedupHl(E.hls.filter(function(h){return h.level==='亮点'||h.level==='阶段性成效';})
+                 .sort(function(a,b){return b.gate-a.gate;}));
+  /* 主人 2026-12-01 定：亮点候选按「同一件事」去重，信息更完整的一条保留；
+     速览亮点 TOP、详细报告优势栏、Part.4 加分项共用这份去重后的候选 */
   // Part.4 加分项按「项目创新 / 风险预防」两类分别落位（严格对应模板两行）
   var INNOV=['创新','首创','改善','标杆','推广','借鉴','自动化','减员','库位','目视化','精益'],
       RISK=['风险','预防','隐患','预案','规避','安全','稽核','审计','合规','闭环'];
@@ -1308,7 +1377,7 @@ function run(){
       overview:overview, aspect:('现场管理/人员服务/招聘能力/IT应用 四维覆盖情况：'+aspLine+'。'),
       needs:E.needs.map(function(x){return x.t;}),
       hl:topHl(hlAll,6),
-      pain:uniq(F.map(function(f){return f.thing;})).slice(0,6),
+      pain:dedupTexts(F.map(function(f){return f.thing;})).slice(0,6),
       /* 主人 2026-10-22 定：重点提升/打造事项 1~4 条均可，按优先级取 P0→P3；不足时用真实亮点补「优势深化」 */
       focus:focusTop(F,hlAll,4),
       pains:E.pains, needsRaw:E.needs
@@ -3624,9 +3693,19 @@ function leadInner(R){
   var P=R.parts||{};
   var base=Math.round(((P.P1||0)+(P.P2||0)+(P.P3||0))*100)/100;
   var dims=leadAgg(R);
-  var fx=(R.fixes||[]).slice(0,3);
+  /* 主人 2026-12-01 定：速览两条 TOP 列表内部先做「同一件事」去重，不足 3 条用后续候选补足，不凑重复项 */
   /* 亮点 TOP3（2026-11-30 主人定：速览卡增加亮点描述）；R.hl 为门槛判定后的亮点候选 */
-  var hls=(R.hl||[]).filter(function(x){return x.level==='亮点'||x.level==='阶段性成效';}).slice(0,3);
+  var hls=dedupTexts((R.hl||[]).filter(function(x){return x.level==='亮点'||x.level==='阶段性成效';})
+    .map(function(x){return String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'');})).slice(0,3);
+  var fx=[], fxSeen=[];
+  (R.fixes||[]).forEach(function(f){
+    if(fx.length>=3) return;
+    var t=String(f.thing||''), dup=false;
+    fxSeen.forEach(function(x){ if(sameThing(x,t)) dup=true; });
+    hls.forEach(function(x){ if(sameThing(x,t)) dup=true; });
+    if(dup) return;
+    fxSeen.push(t); fx.push(f);
+  });
   var h='';
   /* 海报头：横幅（标签靠左，文案改「诊断速览」——2026-11-30 主人定） */
   h+='<div class="lpBanner"><div class="lpTag">诊断速览</div>';
@@ -3654,7 +3733,7 @@ function leadInner(R){
   if(hls.length){
     h+='<div class="lpFixT">亮点 TOP '+hls.length+'</div><ol class="lpFix lpHl">';
     hls.forEach(function(x){
-      h+='<li>'+esc(String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,''))+'</li>';
+      h+='<li>'+esc(String(x||''))+'</li>';
     });
     h+='</ol>';
   }
