@@ -305,8 +305,15 @@ var pstate=[];
 /* ---- 统一进度（2026-11-30 主人定）：六段条 / 进度环 / 三步条三套进度必须对应；
    规则 6 步映射 0–90%，AI 增强阶段 90→100% 且随 AI 实际阶段推进 ---- */
 var PROG=-1;
+/* 2026-12-01 主人批注「进度显示不合理，点击后直接是90%」：计算仍同步完成（R 立即可得，
+   jsdom 同步读不破坏），显示层分步重放——S1–S6 逐段点亮、日志逐条落位、环平滑爬升。
+   PMUTE=同步计算期静音（paintRail/pLog/pNow 只记录不上屏）；PBUF/NOWBUF=重放缓冲；
+   RUNGEN=代际号（清空/重置即作废进行中的重放）；RUNBUSY=防重复点击 */
+var PMUTE=false, PBUF=null, PB_STEP=-1, NOWBUF=[], RUNBUSY=false, RUNGEN=0;
 function paintRail(cur){
+  PB_STEP=cur;
   var pct=cur<=-1?0:(cur>=6?90:Math.round((cur+1)/7*100));
+  if(PMUTE) return;             /* 同步计算阶段静音，动画阶段统一重放 */
   paintProgress(pct,cur);
 }
 function setAIProgress(done,total,label){
@@ -343,10 +350,14 @@ function paintProgress(pct,railCur,label){
 }
 function pLog(tag,txt,cls){
   pstate.push({tag:tag,txt:txt});
+  if(PBUF){ PBUF.push({tag:tag,txt:txt,cls:cls,step:PB_STEP}); return; }  /* 重放缓冲：动画阶段逐条落位 */
+  plogDom({tag:tag,txt:txt,cls:cls});
+}
+function plogDom(e){
   var w=$('plog'); if(!w) return;
   var el=document.createElement('div');
-  el.className='pitem'+(cls?' '+cls:'');
-  el.innerHTML='<span class="k">'+esc(tag)+'</span><span class="v">'+txt+'</span>';
+  el.className='pitem'+(e.cls?' '+e.cls:'');
+  el.innerHTML='<span class="k">'+esc(e.tag)+'</span><span class="v">'+e.txt+'</span>';
   w.appendChild(el);
 }
 function pReset(){
@@ -354,8 +365,12 @@ function pReset(){
   var ia=$('idleArt'); if(ia) ia.style.display='none';
   paintRail(-1);
   treeMode(true);               /* 清空回到未诊断态：右侧恢复四大核心树状图 */
+  RUNGEN++; RUNBUSY=false;      /* 清空/重置即作废进行中的进度重放并解除忙碌锁 */
 }
-function pNow(txt){ var n=$('jNow'); if(n) n.textContent=txt; }
+function pNow(txt){
+  if(PMUTE){ NOWBUF.push(txt); return; }   /* 同步计算阶段缓冲，动画阶段按步重放 */
+  var n=$('jNow'); if(n) n.textContent=txt;
+}
 function setPill(txt){ var p=$('pillText'); if(p) p.textContent=txt; }
 
 /* ---------------- KPI 面板 ---------------- */
@@ -1172,6 +1187,7 @@ T.push('<div class="srcbox">'
 
 /* ---------------- 主流程 ---------------- */
 function run(){
+  if(RUNBUSY){ toast('诊断进行中，请稍候…'); return; }   /* 进度重放期间防重复点击 */
   KPIDIRTY=false;   /* 任何一次完整诊断都会消化掉待生效标注 */
   pReset();
   treeMode(false);              /* 进入诊断态：右侧切换为进度环+判定日志（过渡动画） */
@@ -1182,8 +1198,10 @@ function run(){
     conf:($('mConf').value||'').trim()||'—'
   };
   var T1=($('tx').value||'').trim(), T2=($('tx2').value||'').trim(), T=T1+'\n'+T2;
-  if(!T1 && !T2){ toast('请先录入走访口述或项目经理补充信息'); return; }
+  if(!T1 && !T2){ toast('请先录入走访口述或项目经理补充信息'); RUNBUSY=false; treeMode(true); return; }
 
+  /* 同步计算开始：显示层静音，paintRail/pLog/pNow 只记录，最后统一分步重放 */
+  PMUTE=true; PBUF=[]; NOWBUF=[];
   pNow('S1 文本归一…'); paintRail(0);
   pLog('S1','输入文本 '+T.length+' 字：走访口述 '+T1.length+' 字，项目经理补充 '+T2.length+' 字。', 'ok');
 
@@ -1322,26 +1340,46 @@ function run(){
   renderReport();
   renderCover();
   pLog('COVER','覆盖度 '+CV.stat.rate+'%：已覆盖 '+CV.stat.full+' / 待补充 '+CV.stat.gap+'（必须补 '+CV.stat.must+'）/ 不适用 '+CV.stat.na+' / 评分缺数 '+CV.stat.score, CV.stat.must?'warn':'ok');
-  paintRail(6);
-  setPill('已生成');
-  openBlk('bCover');            /* 2.4：覆盖度检查默认折叠，出结果自动展开 */
   pLog('S6','整改事项 '+F.length+' 项，其中 P0 '+F.filter(function(f){return f.pri==='P0';}).length+' / P1 '+F.filter(function(f){return f.pri==='P1';}).length+' 项；IT 类 '+F.filter(function(f){return f.primary&&f.primary.todo;}).length+' 项标记为「措施待补充」。','ok');
   pLog('TOTAL','Part 合计 '+base+' × K='+(Math.round(K*100)/100)+' + 加分 '+P4+' = '+total+' 分（'+KB.cfg.simTag+'）','ok');
-  var rt=$('rptTag'); if(rt) rt.textContent=total+' 分 · '+F.length+' 项待整改';
+  paintRail(6);
+  PMUTE=false;                  /* 同步计算结束，恢复显示层 */
   /* 2.4 修缮（主人 2026-11-30 定）：AI 开启时内置规则完成≠诊断完成——
-     进度环停 90%「AI 分析中」、报告区不展示、不弹速览，AI 融入完成（aiDone 回调）后才 100% 出报告；
-     期间自动滚到页面最上方，方便看到进度环；未开 AI 时直接出报告。 */
+     环分步爬到 90% 后停「AI 分析中」、报告区不展示，AI 融入完成才 100% 出报告。 */
   var aiOn=!!(window.__llm&&window.__llm.cfg&&window.__llm.cfg().on);
-  if(aiOn){
-    ringAI(true);
-    pNow('AI 增强分析中…');
-    var cr=document.getElementById('cardReport'); if(cr) cr.hidden=true;
-    window.scrollTo({top:0,behavior:'smooth'});
-  } else {
-    reportReady();
+  if(aiOn){ var cr0=document.getElementById('cardReport'); if(cr0) cr0.hidden=true; }  /* 同步先藏旧报告，动画期间不闪现 */
+  /* 2026-12-01 主人批注「点击后直接是90%」：S1–S6 分步重放，每 150ms 一帧，
+     环 14%→28%→43%→57%→71%→86%→90% 平滑爬升，日志按步骤逐批落位 */
+  var gen=RUNGEN;
+  (function replay(){
+    var i=0;
+    (function next(){
+      if(gen!==RUNGEN) return;    /* 中途清空/重置：作废本次重放 */
+      if(i>6){ finish(); return; }
+      paintRail(i);
+      if(NOWBUF[i]) pNow(NOWBUF[i]);
+      (PBUF||[]).forEach(function(e){ if(!e.shown&&e.step<=i){ e.shown=true; plogDom(e); } });
+      var w=$('plog'); if(w) w.scrollTop=w.scrollHeight;
+      i++; setTimeout(next,150);
+    })();
+  })();
+  function finish(){
+    if(RUNGEN!==gen) return;
+    PBUF=null;
+    setPill('已生成');
+    openBlk('bCover');            /* 2.4：覆盖度检查默认折叠，出结果自动展开 */
+    var rt=$('rptTag'); if(rt) rt.textContent=total+' 分 · '+F.length+' 项待整改';
+    if(aiOn){
+      ringAI(true);
+      pNow('AI 增强分析中…');
+      window.scrollTo({top:0,behavior:'smooth'});
+    } else {
+      reportReady();
+    }
+    /* 主人 2026-10-27 定：AI 开关开启时，报告生成后自动执行 AI 辅助诊断（不再放散落小按钮） */
+    if(window.__llm&&window.__llm.maybeAuto) window.__llm.maybeAuto();
+    RUNBUSY=false;
   }
-  /* 主人 2026-10-27 定：AI 开关开启时，报告生成后自动执行 AI 辅助诊断（不再放散落小按钮） */
-  if(window.__llm&&window.__llm.maybeAuto) window.__llm.maybeAuto();
 }
 /* 报告完全就绪（未开 AI：run 完成即调；开 AI：aiDone 回调调）——100%、展示报告区、弹速览、滚到报告 */
 function reportReady(){
@@ -3373,8 +3411,12 @@ function ensureUI24(){
     '#pStepTxt{font-size:12.5px;color:var(--muted)}'+
     /* ---- 核心竞争力框架树状图（未诊断态右侧展示；真·树：主干+分支+叶子连线） ---- */
     '#coreTree{position:relative;border:1px solid var(--line);border-radius:14px;padding:13px 14px 8px;overflow:auto;'+
-    'max-height:660px;transition:max-height .5s ease,opacity .45s ease,transform .45s ease,border-width .45s,padding .45s;'+
+    'flex:1 1 auto;min-height:0;'+   /* 宽屏下撑满判定过程卡剩余高度（下拉对齐，主人 2026-12-01 批注） */
+    'transition:max-height .5s ease,opacity .45s ease,transform .45s ease,border-width .45s,padding .45s;'+
     'background:linear-gradient(to top,rgba(79,240,210,.10),rgba(232,197,132,.06) 42%,rgba(126,179,255,.05))}'+
+    /* 主人 2026-12-01 批注「渐变绿拉到下面这个位置」：宽屏不给树设限高，让 flex 撑满判定过程卡，
+       底部 ::after 渐变绿随容器落到卡片底部（不再断在「其他加分项」一行）；窄屏仍限 660 + 内部滚动 */
+    '@media(max-width:979px){#coreTree{max-height:660px}}'+
     '#coreTree::after{content:"";position:absolute;left:0;right:0;bottom:0;height:64px;pointer-events:none;'+
     'background:linear-gradient(to top,rgba(79,240,210,.16),transparent)}'+
     '#coreTree.off{max-height:0;opacity:0;transform:translateY(-10px);padding-top:0;padding-bottom:0;border-width:0;pointer-events:none}'+
@@ -3418,7 +3460,8 @@ function ensureUI24(){
     '.ctScope li{margin:1.5px 0;font-size:10px;line-height:1.5;color:var(--muted)}'+
     '.ctScope li::marker{color:#7eb3ff;font-weight:600}'+
     '#pRingWrap,#plog{transition:opacity .4s ease,transform .4s ease}'+
-    '#pRingWrap.off{opacity:0;transform:translateY(8px);pointer-events:none}'+
+    /* idle 态进度环彻底不占位（否则树底部到卡片底部留一条 70px 空白，渐变绿拉不下去） */
+    '#pRingWrap.off{display:none;opacity:0;transform:translateY(8px);pointer-events:none}'+
     '#plog.off{display:none}'+
     '#pRing.ai{animation:pulse 1.4s infinite}'+
     LEAD_CSS+PRINT_CSS;

@@ -12,7 +12,8 @@ AI 本地代理 —— 给「运营诊断智能体」破解浏览器跨域（COR
          接口地址  http://127.0.0.1:8787/v1
          模型名    照填官方模型名（如 deepseek-chat、ep-xxx、moonshot-v1-32k）
          API Key   填官方真实密钥
-    3) 代理会按模型名自动路由到对应官方端点，无需手填目标地址。
+    3) 代理会按模型名自动路由到对应官方端点，无需手填目标地址；
+       语音识别请求 /tools/asr 走 DeepSeek 官方 ASR，路径与 multipart 原样透传。
 
 路由规则（按模型名前缀）：
     deepseek-  → https://api.deepseek.com/v1
@@ -21,6 +22,7 @@ AI 本地代理 —— 给「运营诊断智能体」破解浏览器跨域（COR
     qwen-      → https://dashscope.aliyuncs.com/compatible-mode/v1
     glm-       → https://open.bigmodel.cn/api/paas/v4
     hunyuan-   → https://api.hunyuan.cloud.tencent.com/v1
+    /tools/asr → https://api.deepseek.com/v1/tools/asr（官方 ASR，multipart/form-data）
     其它       → 可用请求头 X-Target-Base 指定，缺省走 DeepSeek
 
 零依赖：仅用 Python 标准库（Python 3.7+）。停止服务：关闭窗口或按 Ctrl+C。
@@ -121,10 +123,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
         upstream, uname = pick_upstream(model, self.headers)
-        url = upstream.rstrip("/") + "/chat/completions"
+        # 2026-12-01：DeepSeek 官方语音识别走独立路径 /v1/tools/asr（multipart/form-data），
+        # 路径与 Content-Type（含 boundary）必须原样透传，不能写死 /chat/completions + application/json
+        is_asr = self.path.rstrip("/").endswith("/tools/asr")
+        url = upstream.rstrip("/") + ("/tools/asr" if is_asr else "/chat/completions")
         print("[proxy] model=%s -> %s (%s)" % (model or "-", url, uname))
 
-        headers = {"Content-Type": "application/json"}
+        ctype_req = self.headers.get("Content-Type") or "application/json"
+        headers = {"Content-Type": ctype_req}
         auth = self.headers.get("Authorization")
         if auth:
             headers["Authorization"] = auth

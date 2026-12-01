@@ -369,6 +369,10 @@
   }
   function footNote(b) {
     var c = cfg();
+    /* 2026-12-01 主人批注「重复出现，bug」：同一抽屉只保留一条说明，多轮问答不再累积 */
+    Array.prototype.forEach.call(b.querySelectorAll('.aidHint'), function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
     b.insertAdjacentHTML('beforeend', '<div class="aidHint">'
       + (c.mask ? '🔒 已自动脱敏：项目名 / 客户名 / 人名 / 电话 等替换为占位符后发送，结果在本地还原'
                 : '⚠️ 自动脱敏已关闭，原始内容已原样发送')
@@ -663,8 +667,8 @@
   /* ---------------- 英仔 · AI 助手（2026-11-30 主人定） ----------------
      · AI 问答 → AI 助手「英仔」，形象用集团官方原图；名称下不配副标题小字
      · 上下文对话保留在本机 localStorage（未清空浏览器数据则一直在）
-     · 语音文件可上传后台转写（2026-11-30 主人定：跟随大模型预设自动适配，不额外接 API；
-       音频转 base64 走 chat/completions 的 input_audio，当前模型不支持时弹兼容提示指导更换）
+     · 语音文件可上传后台转写（跟随已配置的服务商自动适配：DeepSeek → 官方 /v1/tools/asr，
+       豆包多模态 → chat/completions 的 input_audio；均无需单独配置语音接口）
      · 铁律不变：AI 只做补充/改写/归纳，绝不改评分与判定结果 */
   var ASK_SYS = '你是「英仔」，项目运营诊断助手。下面给你某外包项目的走访口述与补充信息原文（已脱敏、可能截断），以及本次诊断的结果摘要。\n'
     + '要求：① 只依据材料回答，不臆造数据、人名、时间；② 材料没覆盖到的，明确说「材料未体现」，并指出应补充哪类信息；'
@@ -700,7 +704,7 @@
     /* 未开启 AI 不弹右侧抽屉，改居中提示卡（主人 2026-11-12 定） */
     yzNeedCard('英仔 · AI 助手需要先开启 AI 大模型',
       why === 'stt'
-        ? '语音转写跟随已配置的大模型自动适配（无需单独配置语音接口），请先完成服务商与 API Key 配置。'
+        ? '语音转写跟随已配置的服务商自动适配（DeepSeek 走官方 ASR、豆包多模态走音频直转，无需单独配置语音接口），请先完成服务商与 API Key 配置。'
         : '完成服务商与 API Key 配置后即可随时与英仔对话，回答可并入补充信息参与诊断。');
     return false;
   }
@@ -712,17 +716,18 @@
     toast('已并入补充信息框，点 ▶ 重新诊断即可计入');
   }
 
-  /* ---------------- 语音文件后台转写（跟随大模型预设自动适配，2026-11-30 主人定） ----------------
-     · 通道判定：豆包多模态（火山方舟）→ chat/completions + input_audio（官方文档：
-       data=纯 Base64、format 必填、单文件 ≤25MB、单次音频总时长 ≤120 分钟，支持 mp3/wav/aac/m4a 等）
-     · DeepSeek 2026-11 上线的语音识别仅收 16位PCM WAV/Ogg Opus 且单次 ≤120 秒/8MB，m4a 走访录音用不了
-     · 其余文本模型无语音输入能力 → 不硬调，弹兼容提示指导在 AI 配置里更换模型（不额外接 API） */
+  /* ---------------- 语音文件转写（跟随大模型预设自动适配，2026-12-01 补 DeepSeek ASR） ----------------
+     · DeepSeek → 官方 ASR 独立接口 POST /v1/tools/asr（multipart/form-data，字段 file）：
+       仅 16 位 PCM WAV / Ogg Opus（按文件内容判断）、≤8 MiB、≤120 秒、上传≤10 分钟，
+       返回 {request_id,text,duration_ms}。官方文档 https://api-docs.deepseek.com/zh-cn/guides/asr/
+     · 豆包多模态（火山方舟）→ chat/completions + input_audio（base64、format 必填、
+       单文件 ≤25MB、音频 ≤120 分钟，支持 mp3/wav/aac/m4a 等）
+     · 其它文本模型无语音能力 → 弹指引，不硬调
+     · 浏览器直连官方 API 会被 CORS 拦，需经 llm_proxy.py（已支持透传 /tools/asr 与 multipart） */
   var STT_COMPAT = {
-    volc: null,
-    deepseek: 'DeepSeek 的语音识别仅支持 WAV/Opus 且单次最长 120 秒/8MB，走访录音（m4a 等）无法整段转写。\n'
-      + '建议：在 AI 配置中把服务商换成「火山方舟 / 豆包多模态」（模型如 doubao-seed-2-1-lite），即可直接转写整段录音。',
-    _else: '当前模型未检测到语音输入能力（目前仅豆包多模态模型支持音频直转）。\n'
-      + '建议：在 AI 配置中把服务商换成「火山方舟 / 豆包多模态」（模型如 doubao-seed-2-1-lite），即可上传录音转文字。'
+    _else: '当前 AI 配置的服务商未接入语音转写通道。\n'
+      + '已支持：DeepSeek（16 位 PCM WAV / Ogg Opus，≤120 秒 / 8 MiB）与豆包多模态（mp3 / wav / m4a / aac）。\n'
+      + '请在 AI 配置中选择其一后再上传录音。'
   };
   function sttChannel(c) {
     var m = String(c.model || ''), b = String(c.base || ''), p = String(c.pid || '');
@@ -785,11 +790,70 @@
     $('sttCancel').onclick = function () { if (api.xhr) { try { api.xhr.abort(); } catch (e) {} } ov.remove(); };
     return api;
   }
+  /* ---------------- DeepSeek 官方语音识别 /v1/tools/asr（2026-12-01 补，主人「符合格式仍无法转录」） ----------------
+     官方文档：multipart/form-data 字段 file；16 位 PCM WAV（8k/16k/22.05k/24k/32k/44.1k/48kHz）
+     或 Ogg Opus；≤8 MiB、≤120 秒、上传 ≤10 分钟；返回 {request_id,text,duration_ms} */
+  var ASR_ERR = {
+    400: '音频不是 16 位 PCM WAV / Ogg Opus，或缺少 file 字段（400）。请转成 16 位 PCM WAV（采样率 8k–48kHz）后重试',
+    401: 'API Key 无效或缺失（401），请在 AI 配置里检查密钥',
+    408: '上传未在 10 分钟内完成（408），请检查网络后重试',
+    413: '文件大于 8 MiB（413），请切分或压缩后再上传',
+    429: '账号并发请求数超限（429），请稍后重试',
+    503: 'DeepSeek 语音服务繁忙（503），请稍后重试',
+    504: '识别超时（504），音频请控制在 120 秒内或切分后重试'
+  };
+  function sttDeepseekAsr(file, ov, c) {
+    var n = String(file.name || '').toLowerCase(), t = String(file.type || '');
+    var isWav = /\.wav$/.test(n) || /wav/.test(t);
+    var isOpus = /\.(ogg|opus|webm)$/.test(n) || /opus|ogg|webm/.test(t);
+    if (!isWav && !isOpus) {
+      ov.fail('DeepSeek 语音识别只收 16 位 PCM WAV 或 Ogg Opus（按文件内容判断），当前文件不是这两种格式。'
+        + '请把录音转成 16 位 PCM WAV（单/双声道、采样率 8k–48kHz）后再上传。');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      ov.fail('文件超过 8 MiB（DeepSeek 语音识别上限），单次音频最长 120 秒。请切分或压缩后再上传。');
+      return;
+    }
+    ov.progress(15, '上传音频到 DeepSeek 语音识别…');
+    var fd = new FormData();
+    fd.append('file', file, file.name || 'audio.wav');
+    var xhr = new XMLHttpRequest(); ov.xhr = xhr;
+    var base = String(c.base || 'https://api.deepseek.com/v1').replace(/\/+$/, '');
+    var url = /\/tools\/asr$/.test(base) ? base : base + '/tools/asr';
+    xhr.open('POST', url, true);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + String(c.key || '').trim());
+    /* 不手写 Content-Type：让浏览器自动带 multipart/form-data; boundary=… */
+    xhr.timeout = Math.max(600, Number(c.timeout) || 60) * 1000;   /* 官方上传窗口 10 分钟 */
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        var txt = '';
+        try { var j = JSON.parse(xhr.responseText); txt = j && j.text ? j.text : ''; } catch (e) {}
+        txt = String(txt || '').trim();
+        if (txt) ov.done(txt);
+        else ov.fail('接口未返回转写文字（HTTP ' + xhr.status + '）。请确认音频为 16 位 PCM WAV / Ogg Opus 且不超 120 秒。');
+      } else {
+        var m = ASR_ERR[xhr.status] || ('转写失败（HTTP ' + xhr.status + '）');
+        try { var e2 = JSON.parse(xhr.responseText); if (e2 && e2.error && e2.error.message) m += '：' + e2.error.message; } catch (e) {}
+        ov.fail(m);
+      }
+    };
+    xhr.onerror = function () {
+      ov.fail('网络错误：多为浏览器跨域（CORS）被拦。请运行最新版 llm_proxy.py，接口地址填 http://127.0.0.1:8787/v1');
+    };
+    xhr.ontimeout = function () {
+      ov.fail('转写超时：单次音频最长 120 秒、上传需 10 分钟内完成。请切分音频或检查网络。');
+    };
+    ov.progress(30, 'DeepSeek 正在识别…');
+    xhr.send(fd);
+  }
   function sttUpload(file) {
     var c = cfg(), ch = sttChannel(c);
     var ov = sttOverlay(file.name || '语音文件');
+    /* 2026-12-01：DeepSeek 配置不再「只读配置就拒绝」，真正调用官方 ASR 接口 */
+    if (ch === 'deepseek') { sttDeepseekAsr(file, ov, c); return; }
     if (ch !== 'volc') {
-      ov.fail(STT_COMPAT[ch] || STT_COMPAT._else);
+      ov.fail(STT_COMPAT._else);
       return;
     }
     var fmt = sttFmtOf(file);
@@ -859,12 +923,12 @@
   function sttPick() {
     if (!aiReady('stt')) return;   /* 未开启 AI → 居中提醒（主人 2026-11-30 定） */
     var inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = 'audio/*,.mp3,.m4a,.wav,.webm,.aac,.ogg,.flac,.mp4';
+    inp.type = 'file'; inp.accept = 'audio/*,.mp3,.m4a,.wav,.webm,.aac,.ogg,.opus,.flac,.mp4';
     inp.style.display = 'none'; document.body.appendChild(inp);
     inp.addEventListener('change', function () {
       var f = inp.files && inp.files[0]; inp.remove();
       if (!f) return;
-      if (f.size > 25 * 1024 * 1024) { toast('文件超过 25MB（大模型语音接口单文件上限），请切分后上传'); return; }
+      if (f.size > 25 * 1024 * 1024) { toast('文件超过 25MB，请先切分或压缩后再上传'); return; }
       sttUpload(f);
     });
     inp.click();
@@ -949,10 +1013,11 @@
     yzBind(ans);
     var ta = b.querySelector('#aidAsk');
     if (ta) { ta.dataset.mat = hasMat ? '1' : '0'; ta.focus(); }
-    /* 2026-11-30 主人定：抽屉内不再设关闭按钮，改为「返回置顶」——快速滚回第一条问答 */
+    /* 2026-12-01 主人批注「返回置顶没有实际功能」：真滚动容器是 #aidBody，
+       yzFlow 只是内容卡（设它的 scrollTop 没有任何效果） */
     b.querySelector('#yzTop').addEventListener('click', function () {
-      var fl = $('yzFlow');
-      if (fl) fl.scrollTop = 0;
+      var ab = $('aidBody');
+      if (ab) ab.scrollTop = 0;
     });
     /* 英仔问答语音输入（主人 2026-11-30 定：保留文字/语音两种输入，文件上传转录入口移到录入页） */
     b.querySelector('#yzMic').addEventListener('click', function () { yzVoiceToggle(ta, this); });
@@ -986,7 +1051,7 @@
         saved.push({ q: q, a: t, ts: Date.now() }); histSave(saved);
         $('yzCount').textContent = '本机已保留 ' + Math.min(saved.length, 60) + ' 轮对话（清除浏览器数据后对话清空）';
         footNote(b);
-        ans.scrollTop = ans.scrollHeight;
+        var ab = $('aidBody'); if (ab) ab.scrollTop = ab.scrollHeight;  /* 新回答滚入视野（同族修复） */
       }).catch(function (e) {
         last.innerHTML = '<div class="yzQ">问：' + esc(q) + '</div>';
         errBox(last, e); footNote(b);

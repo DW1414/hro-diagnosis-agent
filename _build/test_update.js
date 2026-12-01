@@ -24,7 +24,17 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   const srv = spawn(PY, [path.join(__dirname, 'site_sim.py'),
                          path.join(ROOT, 'docs'), tmp, String(PORT)]);
-  await wait(2400);
+  /* 等端口真正就绪（冷启动/沙箱环境可能超过固定 2.4s，避免 ERR_CONNECTION_REFUSED） */
+  const http = require('http');
+  for (var wi = 0; wi < 30; wi++) {
+    await wait(500);
+    var up = await new Promise(function (r) {
+      var req = http.get(BASE, function (res) { res.resume(); r(true); });
+      req.on('error', function () { r(false); });
+      req.setTimeout(800, function () { req.destroy(); r(false); });
+    });
+    if (up) break;
+  }
 
   const b = await chromium.launch({ channel: 'msedge', headless: true });
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } });

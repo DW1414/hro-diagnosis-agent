@@ -126,6 +126,29 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
       && document.querySelectorAll('#coreTree .ctLeaf b').length === 19));
     ck('8 进度环 idle 态隐藏', await p.evaluate(() => document.getElementById('pRingWrap').classList.contains('off')));
     ck('9 READY 日志已删除', ((await p.textContent('#plog')) || '').indexOf('已装载') < 0);
+    /* 2026-12-01 主人批注「下拉对齐」：宽屏右栏卡片底部与左栏对齐，不再留一大块空白 */
+    ck('9b 宽屏两栏底部对齐', await p.evaluate(() => {
+      const a = document.getElementById('cardIn').getBoundingClientRect();
+      const b = document.getElementById('cardProc').getBoundingClientRect();
+      return Math.abs(a.bottom - b.bottom) < 8;
+    }), await p.evaluate(() => JSON.stringify({
+      left: Math.round(document.getElementById('cardIn').getBoundingClientRect().bottom),
+      right: Math.round(document.getElementById('cardProc').getBoundingClientRect().bottom)
+    })));
+    ck('9c 右栏卡片内部可滚动（去掉静态 660 限高的同时保留长日志滚动）', await p.evaluate(() => {
+      const bp = document.getElementById('bProc');
+      return !!bp && getComputedStyle(bp).display === 'flex' && /auto|scroll/.test(getComputedStyle(bp).overflowY);
+    }));
+    /* 2026-12-01 主人批注「渐变绿拉到下面这个位置」：树不再卡 660，底部渐变绿落到卡片底部 */
+    ck('9d 宽屏树不限高、底部与判定过程卡对齐（渐变绿不断在中间）', await p.evaluate(() => {
+      const ct = document.getElementById('coreTree'), card = document.getElementById('cardProc');
+      return getComputedStyle(ct).maxHeight === 'none'
+        && Math.abs(ct.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom) < 40;
+    }), await p.evaluate(() => JSON.stringify({
+      treeMax: getComputedStyle(document.getElementById('coreTree')).maxHeight,
+      treeBottom: Math.round(document.getElementById('coreTree').getBoundingClientRect().bottom),
+      cardBottom: Math.round(document.getElementById('cardProc').getBoundingClientRect().bottom)
+    })));
 
     /* ③ 语音文件转文字入口：录入页「按下说话」后方；未开 AI → 提醒卡 */
     ck('10 录入页有语音转文字按钮（按下说话后方）', await p.isVisible('#btnSttFile')
@@ -168,6 +191,24 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
       const t = document.getElementById('yzTop');
       return !!t && (t.textContent || '').indexOf('返回置顶') >= 0 && !document.getElementById('aidCancel');
     }));
+    /* 2026-12-01 主人批注：提示说明重复出现 bug + 返回置顶无实际功能 */
+    await p.route('**/chat/completions', route => {
+      if (route.request().method() === 'OPTIONS') {
+        return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST,OPTIONS' } });
+      }
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ choices: [{ message: { content: '模拟回答' } }] }) });
+    });
+    await p.fill('#aidAsk', '测试问题甲'); await p.click('#aidSend'); await wait(700);
+    await p.fill('#aidAsk', '测试问题乙'); await p.click('#aidSend'); await wait(700);
+    ck('18f 连发两问后底部提示只保留一条（不随轮次累积）', await p.evaluate(() =>
+      document.querySelectorAll('#aidBody .aidHint').length === 1));
+    ck('18g 返回置顶真的滚回抽屉顶部（aidBody）', await p.evaluate(() => {
+      const ab = document.getElementById('aidBody');
+      ab.scrollTop = 300;
+      document.getElementById('yzTop').click();
+      return ab.scrollTop === 0;
+    }));
     await p.click('#aidClose');
     await wait(250);
 
@@ -183,10 +224,10 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
     await wait(400);
     ck('19 重开后计数显示 2 轮', ((await p.textContent('#yzCount')) || '').indexOf('本机已保留 2') >= 0);
     ck('19b 返回置顶点击后对话滚回顶部', await p.evaluate(() => {
-      const fl = document.getElementById('yzFlow');
-      fl.scrollTop = 120;
+      const ab = document.getElementById('aidBody');   /* 真滚动容器（主人 2026-12-01 批注后修正） */
+      ab.scrollTop = 120;
       document.getElementById('yzTop').click();
-      return fl.scrollTop === 0;
+      return ab.scrollTop === 0;
     }));
     await p.click('#yzClear');
     await wait(300);
@@ -231,6 +272,39 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
     await p.evaluate(() => { const c = document.getElementById('sttClose'); if (c) c.click(); });
     await wait(200);
 
+    /* ④c DeepSeek 官方 ASR 通道（2026-12-01 补：主人上传符合格式的 WAV 仍被直接拒绝） */
+    const CFG_DS = JSON.stringify({ on: true, pid: 'deepseek', base: 'http://127.0.0.1:8899/v1',
+      key: 'sk-ui-test', model: 'deepseek-chat', temp: 0.3, timeout: 60, mask: true });
+    await p.evaluate(c => localStorage.setItem('opsdiag.llm', c), CFG_DS);
+    let asrSeen = null;
+    await p.route('**/tools/asr', route => {
+      if (route.request().method() === 'OPTIONS') {
+        return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST,OPTIONS' } });
+      }
+      asrSeen = { ct: route.request().headers()['content-type'] || '', auth: route.request().headers()['authorization'] || '' };
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ request_id: 'mock', text: '（模拟ASR转写）走访口述：现场安全制度健全。', duration_ms: 3200 }) });
+    });
+    const [chooser2] = await Promise.all([p.waitForEvent('filechooser'), p.click('#btnSttFile')]);
+    await chooser2.setFiles({ name: '音频示例.wav', mimeType: 'audio/wav', buffer: Buffer.from('RIFFfakewav') });
+    await wait(900);
+    ck('20e DeepSeek 配置真正调用官方 /tools/asr（multipart + 带 Key，不再只读配置就拒绝）',
+      !!asrSeen && /multipart\/form-data/.test(asrSeen.ct) && /Bearer/.test(asrSeen.auth));
+    ck('20f ASR 结果回填且不再弹「仅支持 WAV/Opus」兼容提示', await p.evaluate(() => {
+      const t = document.getElementById('sttTxt');
+      const s = (document.getElementById('sttStage') || {}).textContent || '';
+      return !!t && t.value.indexOf('模拟ASR转写') >= 0 && s.indexOf('无法整段转写') < 0;
+    }));
+    await p.evaluate(() => { const c = document.getElementById('sttClose'); if (c) c.click(); });
+    await wait(200);
+    const [chooser3] = await Promise.all([p.waitForEvent('filechooser'), p.click('#btnSttFile')]);
+    await chooser3.setFiles({ name: '录音.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('fakemp3') });
+    await wait(400);
+    ck('20g 非 WAV/Opus 文件明确提示格式要求（不发请求、不误导去调大小）', await p.evaluate(() =>
+      ((document.getElementById('sttStage') || {}).textContent || '').indexOf('16 位 PCM WAV') >= 0));
+    await p.evaluate(() => { const c = document.getElementById('sttClose'); if (c) c.click(); });
+    await wait(200);
+
     /* ⑤ 配置面板：语音转写模型字段已删除（跟随大模型预设自动适配，2026-11-30 主人定） */
     await p.evaluate(() => window.__llm.openConfig());
     await wait(350);
@@ -265,6 +339,12 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
     await p.fill('#tx2', '客户要求补员周期压缩到 7 天。');
     await p.fill('#mConf', '21 人（项目经理 1+行政 2+主管 3）');
     await p.click('#btnRun');
+    /* 2026-12-01 主人批注「进度显示不合理，点击后直接是90%」：分步重放应在中途可见 */
+    await wait(500);
+    ck('26p 点击后 0.5s 进度仍在爬升（非直接 90%）', await p.evaluate(() => {
+      const n = parseInt((document.getElementById('pPct') || {}).textContent || '', 10);
+      return n > 0 && n < 90;
+    }), '当前 ' + (await p.textContent('#pPct')));
     await wait(2200);
 
     ck('25 报告已生成且报告区显示', ((await p.textContent('#rptTag')) || '').indexOf('分') >= 0
@@ -430,6 +510,24 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
     }));
 
     await p.screenshot({ path: path.join(__dirname, 'n24b_final.png'), fullPage: false });
+
+    /* ⑦ 手机端适配（主人 2026-12-01 批注「输入框内重合」）：最后切 390 视口，不扰动前面桌面用例 */
+    await p.setViewportSize({ width: 390, height: 844 });
+    await wait(350);
+    ck('44 手机端项目信息改单列、字段互不重叠且无横向溢出', await p.evaluate(() => {
+      const mg = document.querySelector('.mg');
+      const fs = Array.from(document.querySelectorAll('#bMeta .mg > .field')).map(f => f.getBoundingClientRect());
+      return getComputedStyle(mg).gridTemplateColumns.trim().split(/\s+/).length === 1
+        && fs.length === 5 && fs.every(r => r.width > 300)
+        && fs[0].bottom <= fs[1].top + 1
+        && document.documentElement.scrollWidth <= window.innerWidth;
+    }), await p.evaluate(() => getComputedStyle(document.querySelector('.mg')).gridTemplateColumns));
+    ck('45 手机端日期框提示字不叠日期值（:valid 兜底，不依赖 .filled）', await p.evaluate(() => {
+      const md = document.getElementById('mDate');
+      md.value = '2026-12-01';   /* 故意不触发 change/input、不加 .filled */
+      const d = document.querySelector('#bMeta .dph');
+      return d && getComputedStyle(d).display === 'none';
+    }));
   } finally {
     await b.close();
   }
