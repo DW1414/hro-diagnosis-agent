@@ -232,7 +232,14 @@ function tagShort(code){
 
 /* ---------------- 文本处理 ---------------- */
 var RE_SPLIT=/[\n\r。！？；;!?]+/;
-function sentences(t){ return String(t||'').split(RE_SPLIT).map(function(s){return s.trim();}).filter(function(s){return s.length>1;}); }
+function sentences(t){
+  /* 主人 2026-12-02 裕龙案例定：粘贴的表格行（tab 分隔）转成自然顿号句——
+     整行不再以原始 tab 文本进亮点池/概述引用；纯数字单元格（行序号「9」）剔除 */
+  return String(t||'').split(RE_SPLIT).map(function(s){
+    if(s.indexOf('\t')<0) return s.trim();
+    return s.split('\t').map(function(c){return c.trim();}).filter(function(c){return c && !/^\d{1,2}$/.test(c);}).join('，');
+  }).filter(function(s){return s.length>1;});
+}
 function listNums(s){
   var out=[],re=/(\d+(?:\.\d+)?)\s*(%|‰|分|万元|万|元|天|日|人|起|次|件|个|ppm|PPM)?/g,m;
   while((m=re.exec(String(s||'')))){ out.push({v:parseFloat(m[1]),unit:m[2]||'',pos:m.index,end:m.index+m[0].length}); }
@@ -240,31 +247,49 @@ function listNums(s){
 }
 function inArr(a,b){for(var i=0;i<b.length;i++){if(a.indexOf(b[i])>=0)return b[i];}return null;}
 function hasAny(s,arr){ return inArr(s,arr); }
-/* 已闭环/已消除表述不作为负面判定（沿用 v1 RF_DONE 思路，避免误伤） */
-var NEG_DONE=/未发生|零事故|零投诉|0事故|无事故|无投诉|已消除|已闭环|已整改|归零|降至\s*0|降到\s*0|已解决|历史曾/;
+/* 已闭环/已消除表述不作为负面判定（沿用 v1 RF_DONE 思路，避免误伤）
+   主人 2026-12-02 裕龙案例定：补「否定词+修饰+投诉」模式——「改善为长期无质量投诉」
+   里的「无质量投诉」中间隔了「质量」二字，旧规则只匹配「无投诉」导致漏网，
+   客户满意度被误判「存在投诉」按最低档计分 */
+var NEG_DONE=/未发生|零事故|零投诉|0事故|无事故|无投诉|已消除|已闭环|已整改|归零|降至\s*0|降到\s*0|已解决|历史曾|(?:无|未|零|杜绝)(?:质量|客户|重大|安全|有效|任何|一起|明显|较大)?(?:投诉|客诉|索赔|质量异议)/;
 function isNeg(s){ if(NEG_DONE.test(s)) return null; return inArr(s,KB.extract.pain.neg); }
 /* 解决「指标串台」：取紧贴指标名之后的第一个数
    2026-11-10 修两处：
    ① 相对位置/绝对位置混比 → 统一换算成绝对位置再比较；
    ② 宽泛 pattern 抢台 → pattern 按「具体→宽泛」排列，前一个取到值就不再让后面的宽泛词覆盖
-      （否则「满意度」会在「员工满意度 87」被更靠前的「客户满意度 92」顶掉）。 */
-function bindMetric(text,pats){
+      （否则「满意度」会在「员工满意度 87」被更靠前的「客户满意度 92」顶掉）。
+   主人 2026-12-02 裕龙案例定，再加三道闸（根因：30 字符窗口跨行/跨段，抓到下一行表格值、
+   小节标题序号「4.」「5.」、规则说明数字「占评分权重 10 分」）：
+   ③ 窗口不跨行——遇到换行即截断，表格行内（tab）允许，跨行串台根除；
+   ④ 跳过小节标题序号——数字后紧跟「.／、」且非小数（「4. 运营数据核校」）不算数据；
+   ⑤ 跳过规则说明数字——数字前 12 字符含「权重/满分/分值」等，是判定说明不是实际数据。
+   宁缺毋滥：抓不到 → 待确认，人工可补。返回 {v,unit}（调用方按期望单位取舍）。 */
+function bindNumOk(T,abs,tokLen){
+  var after=T.slice(abs+tokLen,abs+tokLen+4);
+  if(/^\s*[.、．](?!\d)/.test(after)) return false;         /* 小节标题序号 */
+  var pre=T.slice(Math.max(0,abs-12),abs);
+  if(/权重|满分|分值|占评分|满分合计|目标|价位|门槛|底线|红线|要求/.test(pre)) return false; /* 规则说明/目标值/阈值数字 */
+  return true;
+}
+function bindMetric(text,pats,opts){
   var T=String(text||''),found=null;
+  var exclude=(opts&&opts.exclude)||[];
   (pats||[]).forEach(function(p){
     if(found) return;
     var best=null, i=T.indexOf(p);
     while(i>=0){
-      var seg=T.slice(i,Math.min(T.length,i+p.length+30));
+      var lineEnd=T.indexOf('\n',i); if(lineEnd<0) lineEnd=T.length;
+      var seg=T.slice(i,Math.min(lineEnd,i+p.length+30));
       var nums=listNums(seg);
       var pick=null;
       var ai=seg.indexOf('实际');
       if(ai>=0){
-        for(var j=0;j<nums.length;j++){ if(nums[j].pos>ai){pick=nums[j];break;} }
+        for(var j=0;j<nums.length;j++){ if(nums[j].pos>ai && bindNumOk(T,i+nums[j].pos,nums[j].end-nums[j].pos) && bindGapOk(T,i+p.length,i+nums[j].pos,exclude)){pick=nums[j];break;} }
       }
       if(!pick){
         for(var k=0;k<nums.length;k++){
           var n=nums[k];
-          if(n.pos>=p.length && n.pos-p.length<26 && (n.unit==='%'||n.unit==='分'||n.unit==='')){ pick=n; break; }
+          if(n.pos>=p.length && n.pos-p.length<26 && (n.unit==='%'||n.unit==='分'||n.unit==='') && bindNumOk(T,i+n.pos,n.end-n.pos) && bindGapOk(T,i+p.length,i+n.pos,exclude)){ pick=n; break; }
         }
       }
       if(pick && (!best || (pick.pos+i)<best.pos)) best={v:pick.v,unit:pick.unit,pos:pick.pos+i};
@@ -272,23 +297,32 @@ function bindMetric(text,pats){
     }
     if(best) found=best;
   });
-  return found?found.v:null;
+  return found?{v:found.v,unit:found.unit}:null;
+}
+/* 主人 2026-12-02 裕龙案例定：间隔文字里若出现其他指标的抓取词，该数字属于别的指标，
+   不许当前指标抢走（「员工满意度问卷需落地执行；业主方离职率 1.5%」的 1.5% 属离职率） */
+function bindGapOk(T,gapStart,abs,exclude){
+  if(!exclude||!exclude.length) return true;
+  var gap=T.slice(gapStart,abs);
+  for(var i=0;i<exclude.length;i++){ if(gap.indexOf(exclude[i])>=0) return false; }
+  return true;
 }
 /* 共用指標抗串台：同名指标（如三条「推进计划达成率」）必须同时命中本方面上下文词才取值 */
-function bindCtx(T,row){
+function bindCtx(T,row,opts){
   var pats=row.pat||[];
   /* 2026-10-26 修复：MD 往返会把「上下文约束：—」解析成空数组 []，
      而种子里该字段是 undefined；两者语义同为「不做上下文限定」，必须走 bindMetric 全文取值，
      否则句子级过滤永远命中不了 → 指标取不到值（曾导致总分 55 掉到 18）。 */
-  if(!row.ctx||!row.ctx.length) return bindMetric(T,pats);
+  if(!row.ctx||!row.ctx.length) { var b0=bindMetric(T,pats,opts); return b0?b0.v:null; }
   var ss=sentences(T), scoped='';
   ss.forEach(function(s){
     if(inArr(s,pats) && inArr(s,row.ctx)) scoped+=s+'\n';
   });
   if(!scoped.trim()) return null;
-  return bindMetric(scoped,pats);
+  var b=bindMetric(scoped,pats,opts);
+  return b?b.v:null;
 }
-/* 「系统 X%，实际 Y%」双值取值与展示 */
+/* 「系统 X%，实际 Y%」双值取值与展示（窗口同样不跨行，主人 2026-12-02 定） */
 function bindDual(text,pats){
   var T=String(text||''), hit=null;
   (pats||[]).forEach(function(p){
@@ -296,10 +330,102 @@ function bindDual(text,pats){
     if(i>=0 && (!hit||i<hit)) hit=i;
   });
   if(hit==null) return null;
-  var seg=T.slice(hit,Math.min(T.length,hit+40));
+  var lineEnd=T.indexOf('\n',hit); if(lineEnd<0) lineEnd=T.length;
+  var seg=T.slice(hit,Math.min(lineEnd,hit+40));
   var sm=seg.match(/系统[^\d]{0,3}([\d.]+)\s*%/), am=seg.match(/实际[^\d]{0,3}([\d.]+)\s*%/);
   if(sm&&am) return {sys:parseFloat(sm[1]),act:parseFloat(am[1]),v:parseFloat(am[1]),txt:'系统'+sm[1]+'%，实际'+am[1]+'%'};
   return null;
+}
+
+/* ---------------- 数值绑定统一入口（主人 2026-12-02 裕龙案例定） ----------------
+   优先级：① full100 定性词（按指标名就近窗口判定，「电子签全覆盖」不再被标题序号抢先）
+           ② 表格行按列绑定（Word/Excel 粘贴的「指标\t实际\t系统\t评价」四列表，
+              只从实际/系统两列取数——评价列的「低于老板心理价位 8%」严禁取数）
+           ③ 句内绑定（bindDual/bindCtx，窗口已不跨行）。
+   宁缺毋滥：三层都抓不到 → 待确认，人工可补。 */
+function unitOf(r){
+  var t=String(r.target||'');
+  return t.indexOf('%')>=0?'%':(t.indexOf('分')>=0?'分':null);
+}
+function cellNum(cell,exp){
+  if(cell==null) return null;
+  var nums=listNums(cell);
+  for(var i=0;i<nums.length;i++){
+    var n=nums[i];
+    if(exp? n.unit===exp : (n.unit==='%'||n.unit==='分')) return n.v;
+  }
+  return null;
+}
+function grabTable(T,r){
+  var exp=unitOf(r), strong=null, weak=null;
+  /* 主人 2026-12-02 裕龙案例定：弱绑定（指标名出现在数据列）只认具体词，
+     宽泛别名（如「满意度」⊂「员工满意度」）不允许在别的表格行里取数
+     （否则「客户评价｜满意度 9 分」的 9 会被员工满意度行抢走）；行首列强绑定不受限 */
+  var patsM=(r.pat||[]).filter(function(p){ return !(r.pat||[]).some(function(q){return q!==p&&q.length>p.length&&q.indexOf(p)>=0;}); });
+  String(T||'').split('\n').forEach(function(line){
+    if((line.match(/\t/g)||[]).length<1) return;
+    var cells=line.split('\t').map(function(c){return c.trim();}).filter(Boolean);
+    if(cells.length<2) return;
+    var hit=-1;
+    for(var ci=0;ci<cells.length;ci++){ if(hasAny(cells[ci],r.pat||[])){ hit=ci; break; } }
+    if(hit<0) return;
+    if(hit===0){
+      /* 强绑定：指标名在行首列（真正的数据行），取「实际/系统」两列 */
+      if(strong) return;
+      var act=cellNum(cells[1],exp), sys=cells.length>2?cellNum(cells[2],exp):null;
+      if(act!=null) strong={v:act,sys:sys,txt:'实际 '+act+(exp||'')+(sys!=null?('，系统 '+sys+(exp||'')):'')};
+    }else{
+      /* 弱绑定：指标名只出现在数据列（如待办表「提炼…内荐自招率 51%」），只认本列+具体词 */
+      if(weak) return;
+      if(!hasAny(cells[hit],patsM)) return;
+      var w=cellNum(cells[hit],exp);
+      if(w!=null) weak={v:w,sys:null,txt:'实际 '+w+(exp||'')+'（'+cells[hit].replace(/\s+/g,' ').slice(0,18)+'…）'};
+    }
+  });
+  return strong||weak;
+}
+function qualFull100(T,r){
+  var T2=String(T||''), pats=r.pat||[];
+  for(var pi=0;pi<pats.length;pi++){
+    var i=T2.indexOf(pats[pi]);
+    while(i>=0){
+      var w=T2.slice(i+pats[pi].length,i+pats[pi].length+10);
+      if(/全覆盖|100%覆盖|全部覆盖/.test(w)) return {v:100,txt:'全覆盖'};
+      if(/未覆盖|未上线|纸质|手工台账/.test(w)) return {v:0,txt:'未使用 / 手工台账'};
+      i=T2.indexOf(pats[pi],i+1);
+    }
+  }
+  return null;
+}
+function extractVal(T,r){
+  var T2=String(T||'');
+  if(r.type==='full100'){
+    var q=qualFull100(T2,r); if(q) return q;
+  }
+  if(!(r.pat&&r.pat.length)) return null;
+  var t=grabTable(T2,r); if(t) return t;
+  var d=bindDual(T2,r.pat); if(d) return {v:d.v,txt:d.txt};
+  /* 跨指标排除：间隔文字里出现其他评分项的抓取词时，该数字不归本项 */
+  var exclude=(typeof KB!=='undefined'&&KB.score&&KB.score.rows||[]).filter(function(x){return x.id!==r.id;})
+    .reduce(function(a,x){ return a.concat(x.pat||[]); },[]);
+  /* 句内绑定只用具体词；宽泛别名统一走 wideScopeBind 域限定（员工域句内的「满意度 92」归员工，
+     客户评价行的「满意度 9」在域外不抢） */
+  var patsM=(r.pat||[]).filter(function(p){ return !(r.pat||[]).some(function(q){return q!==p&&q.length>p.length&&q.indexOf(p)>=0;}); });
+  var bv=bindCtx(T2,{pat:patsM,ctx:r.ctx},{exclude:exclude});
+  if(bv!=null) return {v:bv};
+  /* 主人 2026-12-02 定：宽泛别名域限定绑定——「员工关怀…满意度 92 分」在员工域句子里
+     归员工满意度；「客户评价，满意度 9 分」在员工域句外，不抢（具体 pat 已先尝试且失败） */
+  var wb=wideScopeBind(T2,r.pat,r.aspect,exclude);
+  if(wb) return {v:wb.v,txt:'实际 '+wb.v+(unitOf(r)||'')};
+  return null;
+}
+/* 宽泛别名（被同组更具体 pat 包含的短词）只在本维度域的句子里生效 */
+function wideScopeBind(T2,pats,aspect,exclude){
+  var wide=(pats||[]).filter(function(p){ return (pats||[]).some(function(q){ return q!==p&&q.length>p.length&&q.indexOf(p)>=0; }); });
+  if(!wide.length||!AFF[aspect]) return null;
+  var ss=sentences(T2).filter(function(s){ return hasAny(s,AFF[aspect]); });
+  if(!ss.length) return null;
+  return bindMetric(ss.join('\n'),wide,{exclude:exclude});
 }
 
 /* ---------------- 档位求值 ---------------- */
@@ -360,6 +486,9 @@ var PROG=-1;
    PMUTE=同步计算期静音（paintRail/pLog/pNow 只记录不上屏）；PBUF/NOWBUF=重放缓冲；
    RUNGEN=代际号（清空/重置即作废进行中的重放）；RUNBUSY=防重复点击 */
 var PMUTE=false, PBUF=null, PB_STEP=-1, NOWBUF=[], RUNBUSY=false, RUNGEN=0;
+/* AI 预判读（2026-12-02 主人定）：PREREAD=核验后的指认结果；PREREAD_NOTE=报告标注；
+   PREREAD_MOCK=测试钩子（test_yulong D 组用，一次性消费） */
+var PREREAD=null, PREREAD_NOTE='', PREREAD_MOCK=null;
 function paintRail(cur){
   PB_STEP=cur;
   var pct=cur<=-1?0:(cur>=6?90:Math.round((cur+1)/7*100));
@@ -467,21 +596,50 @@ function grab(){
   var n=0;
   kpiRows().forEach(function(r){
     if(KPIV[r.id]&&KPIV[r.id].manual) return;
-    var d=null;
-    if(r.part==='P1'||r.part==='P3') d=bindDual(T,r.pat);
-    var v=d?d.v:bindCtx(T,r);
-    if(v==null && (r.type==='full100')){
-      if(/全覆盖|100%覆盖|全部.*覆盖/.test(T)) v=100;
-      else if(/未覆盖|没有钉钉|纸质|未上/.test(T)) v=0;
-    }
-    if(v!=null){
+    var res=extractVal(T,r);
+    if(res&&res.v!=null){
       KPIV[r.id]=KPIV[r.id]||{};
-      KPIV[r.id].v=String(v); KPIV[r.id].na=false; KPIV[r.id]._txt=d?d.txt:null;
+      KPIV[r.id].v=String(res.v); KPIV[r.id].na=false; KPIV[r.id]._txt=res.txt||null;
       n++;
     }
   });
   renderKpi();
   toast(n?('抓取到 '+n+' 项数值，可人工修正'):'未从文本中抓到可用数值，可手工填写');
+}
+
+/* ---------------- AI 预判读 · 资格审查官（2026-12-02 主人定） ----------------
+   AI 只指认、程序判分：每条 kpi 必须回原文逐字命中 ev 才采纳；维度句 / 痛点 / 亮点
+   逐字核验。核验不过 → 丢弃回落正则链路（宁缺毋滥，防幻觉）。
+   表格行引用经 sentences() 归一（tab→顿号）后也认，照顾语音/表格两类输入。 */
+function preInT(T,s){
+  s=String(s||'').trim();
+  if(s.length<4) return false;
+  return T.indexOf(s)>=0 || sentences(T).indexOf(s)>=0;
+}
+function verifyPreRead(obj,T){
+  if(!obj||typeof obj!=='object') return null;
+  var out={kpis:{},dims:{},pains:[],hls:[]}, nK=0,nD=0;
+  var rows={}; (KB.score.rows||[]).forEach(function(r){ rows[r.id]=r; });
+  (obj.kpis||[]).forEach(function(k){
+    if(!k||!k.id||!rows[k.id]) return;
+    var v=parseFloat(k.v);
+    if(v==null||isNaN(v)) return;
+    if(!preInT(T,k.ev)) return;
+    out.kpis[k.id]={v:v,sys:(k.sys!=null&&!isNaN(parseFloat(k.sys)))?parseFloat(k.sys):null,ev:String(k.ev)};
+    nK++;
+  });
+  var dimCodes={}; (KB.aspects||[]).forEach(function(a){ (a.items||[]).forEach(function(it){ dimCodes[it.code]=1; }); });
+  (obj.dims||[]).forEach(function(d){
+    if(!d||!d.code||!dimCodes[d.code]) return;
+    var ss=(d.sents||[]).filter(function(s){ return preInT(T,s); });
+    if(ss.length){ out.dims[d.code]={sents:ss}; nD++; }
+  });
+  (obj.pains||[]).forEach(function(p){ if(p&&preInT(T,p.t)) out.pains.push({t:p.t}); });
+  (obj.hls||[]).forEach(function(h){ if(h&&preInT(T,h.t)) out.hls.push({t:h.t}); });
+  var nP=out.pains.length, nH=out.hls.length;
+  if(!nK&&!nD&&!nP&&!nH) return null;   /* 全部落空 → 整体回落纯程序链路 */
+  out.stat={k:nK,d:nD,p:nP,h:nH};
+  return out;
 }
 
 /* ---------------- Step 2：四维子项命中 ---------------- */
@@ -509,6 +667,28 @@ function analyzeDims(T){
       if(sents.length) present.push(it.code);
     });
   });
+  /* 主人 2026-12-02 定：AI 预判读指认的子项原句并入（已过 verifyPreRead 逐字核验），
+     重算 pos/mec/neg/lv——长间隔、口语化、表格串行等正则抓不到归因的，由 AI 补齐 */
+  if(PREREAD && PREREAD.dims){
+    (KB.aspects||[]).forEach(function(a){
+      (a.items||[]).forEach(function(it){
+        var ai=PREREAD.dims[it.code];
+        if(!ai||!ai.sents||!ai.sents.length) return;
+        var o=out[it.code]; if(!o) return;
+        var was=o.hits;
+        ai.sents.forEach(function(s){
+          if(o.sents.indexOf(s)>=0) return;
+          o.sents.push(s);
+          if(hasAny(s,POSMK)) o.pos++;
+          else if(hasAny(s,MECMK)) o.mec++;
+          if(isNeg(s)) o.neg++;
+        });
+        o.hits=o.sents.length;
+        if(o.hits&&!was) present.push(it.code);
+        o.lv = o.hits ? (o.pos>0?3:(o.mec>0?2:1)) : 0;
+      });
+    });
+  }
   return {map:out,present:present};
 }
 
@@ -645,15 +825,33 @@ function buildScore(T,dmap){
       return;
     }
     if(r.type==='sat3'){
-      var honor=/表彰|表扬信|奖状|奖杯/.test(T), comp=/投诉|客诉|索赔|异常升级/.test(T);
-      var cs=bindMetric(T,['客户满意度','满意度评分']);
+      /* 主人 2026-12-02 裕龙案例定：
+         ① 投诉判定先过否定/闭环检查——「改善为长期无质量投诉」不再误判为存在投诉（NEG_DONE 扩展）；
+         ② 满意度只在客户域句子里取值（客户满意度/客户评价/客户侧），不再全文乱抓；
+         ③ 10 分制自动归一（9 分→90），归一后仍按档位定义严格判定（90 不满足「>90」）。 */
+      var honor=/表彰|表扬信|奖状|奖杯/.test(T);
+      var comp=sentences(T).some(function(s){ return /投诉|客诉|索赔|异常升级/.test(s) && !NEG_DONE.test(s); });
+      var cs=null, csNote='';
+      (function(){
+        var ss=sentences(T).filter(function(s){ return /客户满意度|客户评价|客户侧/.test(s) || (/客户/.test(s)&&/满意度/.test(s)); });
+        var b=bindMetric(ss.join('\n'),['客户满意度','客户评价','满意度评分','满意度']);
+        if(!b && !ss.length) b=bindMetric(T,['客户满意度','满意度评分']);
+        var v=b?b.v:null, aiSat=false;
+        if(v==null && PREREAD && PREREAD.kpis && PREREAD.kpis[r.id]!=null){
+          /* 主人 2026-12-02 定：取数优先级 人工录入 > AI 预判读 > 文本抓取 */
+          v=PREREAD.kpis[r.id].v; aiSat=true;
+        }
+        if(v!=null&&v>0&&v<=10){ v=v*10; csNote='（10 分制归一'+(aiSat?'·AI 预判读':'')+'）'; }
+        else if(aiSat){ csNote='（AI 预判读）'; }
+        cs=v;
+      })();
       if(honor && cs!=null && cs>90){
-        got=bandV(r,3); state='OK'; actual='满意度'+cs+'，且获客户表彰'; srcAuto='（文本抓取：表彰 + 满意度评分）';
+        got=bandV(r,3); state='OK'; actual='满意度'+cs+csNote+'，且获客户表彰'; srcAuto='（文本抓取：表彰 + 满意度评分）';
       }else if(!comp && cs!=null && cs>90){
-        got=bandV(r,2); state='OK'; actual='无投诉/升级，满意度评分 '+cs; srcAuto='（文本抓取）';
+        got=bandV(r,2); state='OK'; actual='无投诉/升级，满意度评分 '+cs+csNote; srcAuto='（文本抓取）';
       }else if(!comp && (honor||cs!=null)){
         got=bandV(r,1); state='OK'; actual='当年无客户投诉、异常升级等问题'; srcAuto='（文本抓取）';
-        sugg='满意度评分未达 >90 档（当前 '+cs+'），建议取得客户书面评价佐证';
+        sugg='满意度评分未达 >90 档（当前 '+(cs!=null?cs+csNote:'未取得')+'），建议取得客户书面评价佐证';
       }else if(comp){
         got=bandV(r,1); state='OK'; actual='当期存在客户投诉/异常升级，按最低档计分'; srcAuto='（文本抓取）';
         sugg='存在投诉/索赔记录，需先闭环并取得客户复评后再议能否上调档位';
@@ -666,13 +864,19 @@ function buildScore(T,dmap){
     var manual=(st.v!=null&&String(st.v).trim()!=='');
     var v=manual?parseFloat(String(st.v).replace(/[^0-9.\-]/g,'')):null;
     if(st._txt) actual=st._txt;
-    if(!manual){
-      var d=bindDual(T,r.pat); if(d){ v=d.v; actual=d.txt; }
-      else{ var bv=bindCtx(T,r); if(bv!=null){ v=bv; actual=bv+(r.part==='P1'?'%':''); } }
-      if(v==null && r.type==='full100'){
-        if(/全覆盖|100%覆盖|全部覆盖/.test(T)) { v=100; actual='全覆盖'; }
-        else if(/未覆盖|没有钉钉|纸质签到|未上钉钉|手工签到/.test(T)) { v=0; actual='未使用 / 手工台账'; }
-      }
+    var aiHit=false;
+    if(!manual && PREREAD && PREREAD.kpis && PREREAD.kpis[r.id]!=null){
+      /* 主人 2026-12-02 定：取数优先级 人工录入 > AI 预判读 > 表格行按列绑定 > 句内正则。
+         PREREAD.kpis 已过 verifyPreRead 逐字核验（evidence 回原文命中才收） */
+      var ai=PREREAD.kpis[r.id];
+      v=ai.v; aiHit=true;
+      actual='实际 '+ai.v+(ai.sys!=null?('，系统 '+ai.sys):'');
+    }
+    if(!manual && !aiHit){
+      /* 主人 2026-12-02 裕龙案例定：与 grab() 共用 extractVal 统一入口
+        （表格行按列绑定 → 句内绑定不跨行 → full100 定性词优先），抓不到 → 待确认 */
+      var res=extractVal(T,r);
+      if(res&&res.v!=null&&!isNaN(res.v)){ v=res.v; actual=res.txt||res.v; }
     }
     if(st.na){ state='NA'; got=0; actual=actual||'——'; naSum+=r.max; }
     else if(v!=null&&!isNaN(v)){
@@ -681,9 +885,9 @@ function buildScore(T,dmap){
     }else{
       state='TBD'; got=0; actual='无量化数据';
       sugg='缺「'+r.name+(r.part==='P2'?('（'+(aspectNameOf(r.aspect)||r.aspect)+'）'):'')+'」依据数据，建议补充系统口径与实际口径两个数值';
-      pend.push(r.name+(r.part==='P2'&&r.name==='推进计划达成率'?('（'+(aspectNameOf(r.aspect)||r.aspect)+'方面）'):''));
+      pend.push({n:r.name+(r.part==='P2'&&r.name==='推进计划达成率'?('（'+(aspectNameOf(r.aspect)||r.aspect)+'方面）'):''), id:r.id});
     }
-    rowsOut.push({row:r,got:got,state:state,actual:actual,sugg:sugg,src:(st.manual?'（人工录入）':'（文本抓取）'),v:v});
+    rowsOut.push({row:r,got:got,state:state,actual:actual,sugg:sugg,src:(st.manual?'（人工录入）':(aiHit?'（AI 预判读）':'（文本抓取）')),v:v});
   });
   // Part 汇总
   rowsOut.forEach(function(o){
@@ -695,6 +899,23 @@ function buildScore(T,dmap){
 }
 
 /* ---------------- Step 4：信息提取 ---------------- */
+/* 亮点门槛（02 册 §5.2）：证据 ≥2 条可观测线索 → 亮点；1 条 → 阶段性成效；0 条 → 待确认。
+   抽成顶层函数：AI 预判读并入的亮点候选走同一把尺子（2026-12-02 主人定） */
+var HONOR=['表彰','表扬信','奖状','奖杯','获奖','获客户'],
+    ADOPT=['借鉴','推广','复制','已在','上线','采纳'],
+    SUSL=['每周','每日','常态化','固化','持续','稳定运行','机制化','定期','月度','连续'],
+    SHOWL=['看板','案例','成册','展示','墙','报表','标准化','制度','宣传'];
+function gateHl(h){
+  var ev=0, why=[];
+  if(h.num){ ev++; why.push('有量化结果'); }
+  if(h.sus){ ev++; why.push('有持续机制'); }
+  if(h.show){ ev++; why.push('可对外展示'); }
+  if(hasAny(h.t,HONOR)){ ev+=2; why.push('获客户表彰'); }
+  if(hasAny(h.t,ADOPT)){ ev++; why.push('可被复制/采纳'); }
+  h.gate=ev; h.why=why;
+  h.level = ev>=2 ? '亮点' : (ev===1 ? '阶段性成效' : '待确认');
+  return h;
+}
 function extractInfo(T,tx2){
   var needPats=KB.extract.need.pat, neg=KB.extract.pain.neg, pos=KB.extract.hl.pos;
   var ss=sentences(T), s2=sentences(tx2||'');
@@ -702,10 +923,6 @@ function extractInfo(T,tx2){
   ss.concat(s2.map(function(s){return '[补充] '+s;})).forEach(function(s){
     if(hasAny(s,needPats)) needs.push({t:s,src:s.indexOf('[补充]')===0?'项目经理补充':'走访口述'});
   });
-  var SUS=['每周','每日','常态化','固化','持续','稳定运行','机制化','定期','月度','连续'],
-      SHOW=['看板','案例','成册','展示','墙','报表','标准化','制度','宣传'],
-      HONOR=['表彰','表扬信','奖状','奖杯','获奖','获客户'],
-      ADOPT=['借鉴','推广','复制','已在','上线','采纳'];
   ss.concat(s2.map(function(s){return '[补充] '+s;})).forEach(function(s){
     var isSup=s.indexOf('[补充]')===0;
     var n=listNums(s);
@@ -716,30 +933,27 @@ function extractInfo(T,tx2){
     }else if(pk && !isNeed){
       // 客户需求/要求句不属于「已有成果」，不进亮点候选
       hls.push({t:s,pos:pk,num:n.length?n[0]:null,
-        sus:!!hasAny(s,SUS),show:!!hasAny(s,SHOW),src:isSup?'项目经理补充':'走访口述'});
+        sus:!!hasAny(s,SUSL),show:!!hasAny(s,SHOWL),src:isSup?'项目经理补充':'走访口述'});
     }
   });
-  // 亮点门槛（02 册 §5.2）：证据 ≥2 条可观测线索 → 亮点；1 条 → 阶段性成效；0 条 → 待确认
-  hls.forEach(function(h){
-    var ev=0, why=[];
-    if(h.num){ ev++; why.push('有量化结果'); }
-    if(h.sus){ ev++; why.push('有持续机制'); }
-    if(h.show){ ev++; why.push('可对外展示'); }
-    if(hasAny(h.t,HONOR)){ ev+=2; why.push('获客户表彰'); }
-    if(hasAny(h.t,ADOPT)){ ev++; why.push('可被复制/采纳'); }
-    h.gate=ev; h.why=why;
-    h.level = ev>=2 ? '亮点' : (ev===1 ? '阶段性成效' : '待确认');
-  });
+  hls.forEach(gateHl);
   return {needs:needs,pains:pains,hls:hls};
 }
 
 /* ---------------- Step 6：痛点归类 + 措施收敛 + 优先级 ---------------- */
+/* 主人 2026-12-02 裕龙案例定：证据归属按维度域亲和加分——命中数相同（并列）时，
+   句子里含哪个域的信号词（客户/员工/现场/系统），事项就归哪个域，
+   不再按知识库先后顺序默认排前（「客户评价 满意度 9 分」曾错归员工满意度不足） */
+var AFF={A:['现场','车间','产线','库区','库房'],B:['员工','人员','团队','宿舍'],
+         C:['客户','招聘','渠道','供应商'],D:['系统','钉钉','IT','数据']};
 function mapDim(s){
-  var best=null,bn=0;
+  var best=null,bn=-1;
   (KB.aspects||[]).forEach(function(a){
     (a.items||[]).forEach(function(it){
       var n=0; (it.kw||[]).forEach(function(k){ if(s.indexOf(k)>=0) n++; });
-      if(n>bn){bn=n;best={it:it,a:a};}
+      if(!n) return;
+      var sc=n*10 + (hasAny(s,AFF[a.code]||[])?2:0);
+      if(sc>bn){bn=sc;best={it:it,a:a};}
     });
   });
   return best;
@@ -993,10 +1207,12 @@ function evalMaxOf(id){
 }
 function buildEvals(R,T){
   var out=[], txt=String(T||'');
-  var comp=/投诉|客诉|索赔|考核扣分|异常升级/.test(txt);
+  /* 主人 2026-12-02 裕龙案例定：投诉/争议判定先过否定/闭环检查（与 sat3 同口径），
+     「长期无质量投诉」不再触发「存在投诉」→ 待改善 */
+  var comp=sentences(txt).some(function(s){ return /投诉|客诉|索赔|考核扣分|异常升级/.test(s) && !NEG_DONE.test(s); });
   var honor=/表彰|表扬信|奖状|好评|书面认可|客户书面/.test(txt);
   var survey=/问卷|满意度调查|员工调查/.test(txt);
-  var dispute=/争议|仲裁|讨薪|欠薪|工时争议|劳资纠纷|集体/.test(txt);
+  var dispute=sentences(txt).some(function(s){ return /争议|仲裁|讨薪|欠薪|工时争议|劳资纠纷|集体/.test(s) && !NEG_DONE.test(s); });
   (KB.evals||[]).forEach(function(ev){
     var dims=[];
     (ev.dims||[]).forEach(function(c){
@@ -1016,20 +1232,30 @@ function buildEvals(R,T){
         if(o.state==='OK') got+=(o.got||0); else pend.push(o.row.name||o.row.l1||sid);
       });
     });
-    var val=bindMetric(txt, ev.id==='EV-CS'?['客户满意度','客户评分','满意度评分']:['员工满意度','员工满意度评分','满意度评分']);
+    var val=bindMetric(txt, ev.id==='EV-CS'?['客户满意度','客户评分','满意度评分']:['员工满意度','员工满意度评分'],
+      {exclude:(KB.score.rows||[]).filter(function(x){return true;}).reduce(function(a,x){ return a.concat(x.pat||[]).concat(ev.id==='EV-CS'?[]:['满意度评分']); },[])});
+    /* 主人 2026-12-02 定：宽泛别名域限定回退（与 extractVal 同口径）——
+       「员工关怀…满意度 92 分」归员工满意度；客户域句不抢 */
+    if(!val && ev.id==='EV-ES'){
+      var wv=wideScopeBind(txt,['员工满意度','满意度'],'B',[]);
+      if(wv) val=wv;
+    }
+    /* 主人 2026-12-02 裕龙案例定：10 分制满意度自动归一（9 分→90），模块二档位判定同步 */
+    if(val&&val.v!=null&&val.v>0&&val.v<=10) val.v=val.v*10;
+    var valN=val?val.v:null;
     var lv='待确认', why=[];
     if(ev.id==='EV-CS'){
       if(comp){ lv='待改善'; why.push('输入中出现投诉 / 索赔 / 考核扣分类表述'); }
-      else if(val!=null&&val>90&&honor){ lv='优'; why.push('满意度 '+val+' 分，且有客户表彰 / 书面好评'); }
-      else if(val!=null&&val>=86){ lv='良'; why.push('满意度 '+val+' 分，无投诉索赔'); }
-      else if(val!=null){ lv='待改善'; why.push('满意度 '+val+' 分，未达 86 分档'); }
+      else if(valN!=null&&valN>90&&honor){ lv='优'; why.push('满意度 '+valN+' 分，且有客户表彰 / 书面好评'); }
+      else if(valN!=null&&valN>=86){ lv='良'; why.push('满意度 '+valN+' 分，无投诉索赔'); }
+      else if(valN!=null){ lv='待改善'; why.push('满意度 '+valN+' 分，未达 86 分档'); }
       else if(honor){ lv='良'; why.push('无满意度数值，但有客户表彰 / 书面好评佐证'); }
       else { lv='待确认'; why.push('未提供客户满意度数值，也未见投诉或表彰表述'); }
     }else{
       if(dispute){ lv='待改善'; why.push('输入中出现薪酬 / 考勤 / 劳资争议类表述'); }
-      else if(val!=null&&val>90&&survey){ lv='优'; why.push('员工满意度 '+val+' 分，且问卷已落地'); }
-      else if(val!=null&&val>=81){ lv='良'; why.push('员工满意度 '+val+' 分，未达 90 分档'); }
-      else if(val!=null){ lv='待改善'; why.push('员工满意度 '+val+' 分，未达 81 分档'); }
+      else if(valN!=null&&valN>90&&survey){ lv='优'; why.push('员工满意度 '+valN+' 分，且问卷已落地'); }
+      else if(valN!=null&&valN>=81){ lv='良'; why.push('员工满意度 '+valN+' 分，未达 90 分档'); }
+      else if(valN!=null){ lv='待改善'; why.push('员工满意度 '+valN+' 分，未达 81 分档'); }
       else { lv='待确认'; why.push(survey?'有问卷调查表述但未提供评分结果':'未提供员工满意度数值与问卷结果'); }
     }
     /* 依据行：Part.3 得分 + 四维相关子项 + 输入数值 */
@@ -1038,7 +1264,7 @@ function buildEvals(R,T){
     }).join('、');
     var basisLine='Part.3 '+names+'：'+(max?got+'/'+max:'—')+(pend.length?'（'+pend.join('、')+'待确认）':'')
       +'；四维相关子项 '+dims.length+' 项有描述'+(dims.length?'（'+dims.map(function(d){return d.code;}).join('/')+'）':'')
-      +'；输入中'+(val!=null?'满意度 '+val+' 分':(ev.id==='EV-CS'?'未见客户满意度数值':'未见员工满意度数值'))
+      +'；输入中'+(valN!=null?'满意度 '+valN+' 分':(ev.id==='EV-CS'?'未见客户满意度数值':'未见员工满意度数值'))
       +(comp&&ev.id==='EV-CS'?'；存在投诉 / 索赔表述':'')
       +(honor&&ev.id==='EV-CS'?'；有客户表彰 / 书面好评':'')
       +(survey&&ev.id==='EV-ES'?'；有问卷类表述':'');
@@ -1054,7 +1280,7 @@ function buildEvals(R,T){
     };
     out.push({id:ev.id,name:ev.name,lv:lv,levels:ev.levels||[],note:ev.note||'',
       basisLine:basisLine,obs:why.concat(relSents.map(function(s){return '原文：'+briefTxt(s).slice(0,60);})).slice(0,4),
-      sugg:(SUG[lv]||{})[ev.id]||'', got:got, max:max, dims:dims, val:val});
+      sugg:(SUG[lv]||{})[ev.id]||'', got:got, max:max, dims:dims, val:valN});
   });
   return out;
 }
@@ -1117,7 +1343,10 @@ S1.push('<div class="sec" id="secScore"><h4>模块一 · 项目评分</h4>');
     +'不适用项满分合计 = '+S.naSum+'（占 K 折算）；待确认项 '+S.pend.length+' 项（按模板注意事项①不赋分）'
     +'</div></div>');
   if(S.pend.length){
-    S1.push('<div class="warnbox"><b>数据缺口：</b>'+esc(S.pend.join('、'))+' 无佐证数据，已标「待确认」且不赋分。请补齐后重跑，或由负责人在「不适用」列显式勾选后参与 K 折算。</div>');
+    /* 主人 2026-12-02 裕龙案例定：缺口项一键折算——把待确认数值项显式标「不适用」，
+       K=1+不适用满分合计/100 折算后重跑；显式点击触发，不违反 2026-11-11 不自动重跑口径 */
+    S1.push('<div class="warnbox"><b>数据缺口：</b>'+esc(S.pend.map(function(x){return x.n;}).join('、'))+' 无佐证数据，已标「待确认」且不赋分。可补齐数据后重跑；若这些条款本项目确实不涉及，可点右侧按钮按「不适用」折算进 K 系数（模板注意事项②口径）'
+      +'<button class="btn teal sm" id="btnNaFold" type="button" style="margin-left:10px">缺口项按不适用折算重跑</button></div>');
   }
   S1.push('</div>');
 
@@ -1246,15 +1475,58 @@ T.push('<div class="srcbox">'
     +'数据来源：走访口述 '+R.stat.c1+' 字 / 项目经理补充 '+R.stat.c2+' 字；知识库 '+esc(KB.meta.ver)+'（更新于 '+esc(KB.meta.updated)+'）。<br/>'
     +'本表评分依据客观证据自动生成，'+esc(KB.cfg.simTag)+'。<br/>'
     +'共识别待整改事项 '+R.fixes.length+' 项，提取客户需求 '+R.sum.needs.length+' 条、项目亮点 '+R.hl.length+' 条。'
+    +(PREREAD_NOTE?('<br/>'+esc(PREREAD_NOTE)):'')
     +'</div>');
 
   T.push('</div>');
   d.innerHTML=T.join('').replace(/color:#(5a6875|8b96a3|7a8593|b98f3f)/g,'color:#111');
 }
 
-/* ---------------- 主流程 ---------------- */
+/* ---------------- 主流程 ----------------
+   主人 2026-12-02 定：AI 开启时零号入场「预判读」——AI 只指认数值与原句，
+   程序 + 知识库做资格审查官（verifyPreRead 逐字回原文核验），核验通过的注入
+   buildScore / analyzeDims / extractInfo 三处；AI 关闭 / 超时 / 失败 / 全落空 →
+   PREREAD=null，纯程序链路照旧（降级旁路），报告标注「AI 预判读未生效」。 */
 function run(){
-  if(RUNBUSY){ toast('诊断进行中，请稍候…'); return; }   /* 进度重放期间防重复点击 */
+  if(RUNBUSY){ toast('诊断进行中，请稍候…'); return; }
+  var T1=($('tx').value||'').trim(), T2=($('tx2').value||'').trim();
+  if(!T1 && !T2){ toast('请先录入走访口述或项目经理补充信息'); return; }
+  /* 测试钩子优先（一次性消费，test_yulong D 组用）：模拟 AI 预判读返回，走同一条核验链 */
+  if(PREREAD_MOCK){
+    var mock=PREREAD_MOCK; PREREAD_MOCK=null;
+    RUNBUSY=true; treeMode(false); pReset();
+    pNow('AI 预判读 · 通读全文…'); paintProgress(12,0,'AI 预判读 · 通读全文…');
+    var TT0=T1+'\n'+T2;
+    PREREAD=verifyPreRead(mock,TT0);
+    PREREAD_NOTE = PREREAD
+      ? ('AI 预判读生效：采纳评分项 '+PREREAD.stat.k+' 项 / 维度句 '+PREREAD.stat.d+' 项 / 痛点 '+PREREAD.stat.p+' 条 / 亮点 '+PREREAD.stat.h+' 条（均经原文逐字核验）')
+      : 'AI 预判读未生效：AI 指认均未通过原文核验，已整体回落程序链路';
+    RUNBUSY=false; runCore(); return;
+  }
+  var llm=window.__llm;
+  var useAI=!!(llm&&llm.cfg&&llm.cfg().on&&typeof llm.preRead==='function');
+  if(!useAI){ PREREAD=null; PREREAD_NOTE=''; runCore(); return; }
+  RUNBUSY=true; treeMode(false); pReset();
+  pNow('AI 预判读 · 通读全文（约 10-30 秒）…');
+  paintProgress(12,0,'AI 预判读 · 通读全文…');
+  var TT=T1+'\n'+T2, gen=RUNGEN;
+  llm.preRead(TT).then(function(pr){
+    if(gen!==RUNGEN){ RUNBUSY=false; return; }   /* 中途清空/重置：作废 */
+    RUNBUSY=false;
+    PREREAD=verifyPreRead(pr,TT);
+    PREREAD_NOTE = PREREAD
+      ? ('AI 预判读生效：采纳评分项 '+PREREAD.stat.k+' 项 / 维度句 '+PREREAD.stat.d+' 项 / 痛点 '+PREREAD.stat.p+' 条 / 亮点 '+PREREAD.stat.h+' 条（均经原文逐字核验）')
+      : 'AI 预判读未生效：AI 指认均未通过原文核验，已整体回落程序链路';
+    runCore();
+  }).catch(function(e){
+    if(gen!==RUNGEN){ RUNBUSY=false; return; }
+    RUNBUSY=false;
+    PREREAD=null;
+    PREREAD_NOTE='AI 预判读未生效'+(e&&e.code?('（'+e.code+'）'):'')+'，已回落程序链路';
+    runCore();
+  });
+}
+function runCore(){
   KPIDIRTY=false;   /* 任何一次完整诊断都会消化掉待生效标注 */
   pReset();
   treeMode(false);              /* 进入诊断态：右侧切换为进度环+判定日志（过渡动画） */
@@ -1271,6 +1543,7 @@ function run(){
   PMUTE=true; PBUF=[]; NOWBUF=[];
   pNow('S1 文本归一…'); paintRail(0);
   pLog('S1','输入文本 '+T.length+' 字：走访口述 '+T1.length+' 字，项目经理补充 '+T2.length+' 字。', 'ok');
+  if(PREREAD_NOTE) pLog('S1',PREREAD_NOTE,PREREAD?'ok':'warn');
 
   paintRail(1); pNow('S2 四维子项命中扫描…');
   var D=analyzeDims(T);
@@ -1283,6 +1556,20 @@ function run(){
 
   paintRail(3); pNow('S4 信息提取（需求/痛点/亮点）…');
   var E=extractInfo(T1,T2);
+  /* 主人 2026-12-02 定：AI 预判读指认的痛点/亮点原句并入候选池（已过逐字核验），
+     门槛判定、去重、措施收敛全部走程序链路 */
+  if(PREREAD){
+    (PREREAD.pains||[]).forEach(function(p){
+      if(!p||!p.t||E.pains.some(function(x){return x.t===p.t;})) return;
+      E.pains.push({t:p.t,neg:isNeg(p.t),src:'AI 预判读'});
+    });
+    (PREREAD.hls||[]).forEach(function(h){
+      if(!h||!h.t||E.hls.some(function(x){return x.t===h.t;})) return;
+      E.hls.push(gateHl({t:h.t,pos:hasAny(h.t,KB.extract.hl.pos),
+        num:(listNums(h.t).length?listNums(h.t)[0]:null),
+        sus:!!hasAny(h.t,SUSL),show:!!hasAny(h.t,SHOWL),src:'AI 预判读'}));
+    });
+  }
   pLog('S4','客户需求 '+E.needs.length+' 条 / 项目痛点 '+E.pains.length+' 条 / 亮点候选 '+E.hls.length+' 条（门槛判定后入报告）。', E.needs.length||E.pains.length?'ok':'warn');
 
   paintRail(4); pNow('S5 评分赋分（100 分制 + K 折算）…');
@@ -1372,6 +1659,7 @@ function run(){
   R={
     meta:meta, dims:D, score:S, parts:{P1:S.parts.P1,P2:S.parts.P2,P3:S.parts.P3,P4:P4},
     K:Math.round(K*100)/100, total:total, bonus:bonus, fixes:F, hl:hlAll,
+    pendIds:S.pend.map(function(x){return x.id;}),
     stat:{c1:T1.length,c2:T2.length,uHigh:uHigh,dimHit:pers.length},
     sum:{
       overview:overview, aspect:('现场管理/人员服务/招聘能力/IT应用 四维覆盖情况：'+aspLine+'。'),
@@ -1391,7 +1679,8 @@ function run(){
     input:{oral:T1.length,supp:T2.length},
     dims_hit:pers, dims_detail:D.map,
     scores:{rows:S.rows.map(function(o){return {id:o.row.id,name:o.row.name,target:o.row.target,actual:o.actual,state:o.state,got:o.got,max:o.row.max,suggest:o.sugg};}),
-            parts:{P1:S.parts.P1,P2:S.parts.P2,P3:S.parts.P3,P4:P4},base:base,K:Math.round(K*100)/100,total:total,na_sum:S.naSum,pending:S.pend},
+            parts:{P1:S.parts.P1,P2:S.parts.P2,P3:S.parts.P3,P4:P4},base:base,K:Math.round(K*100)/100,total:total,na_sum:S.naSum,
+            pending:S.pend.map(function(x){return x.n;}),pend_ids:S.pend.map(function(x){return x.id;})},
     extraction:{needs:E.needs,pains:E.pains.length,highlights:hlAll.map(function(h){return {t:h.t,level:h.level,gate:h.gate,why:h.why};})},
     fixes:F.map(function(f){return {pri:f.pri,dim:f.dim,dim_name:f.dimName,tags:f.tags.map(tagShort),stars:f.stars,urgency:f.urg,
       thing:f.thing, action:(f.primary&&f.primary.todo)?'措施待补充':((f.primary&&f.primary.act)?f.primary.act.id:'—'),
@@ -2388,6 +2677,19 @@ function renderCover(){
     });
   });
   $('btnMergeSup').addEventListener('click',mergeSupplements);
+  /* 主人 2026-12-02 裕龙案例定：报告内「缺口项按不适用折算重跑」按钮（事件委托，
+     报告 HTML 重建后仍生效）——把本次待确认数值项显式标「不适用」→ K 折算 → 重跑；
+     显式点击触发，不违反 2026-11-11「不自动重跑」口径 */
+  document.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(!t||!t.id||t.id!=='btnNaFold') return;
+    var ids=(R&&R.pendIds)||[];
+    if(!ids.length){ toast('本次诊断没有待确认的数据缺口'); return; }
+    ids.forEach(function(id){ KPIV[id]={na:true,v:'',manual:false}; });
+    KPIDIRTY=true;
+    toast('已把 '+ids.length+' 项缺口标「不适用」，按 K 折算重新诊断…');
+    mergeSupplements();
+  });
   $('btnCopyAsk').addEventListener('click',function(){
     var s=askList();
     try{
@@ -3835,7 +4137,13 @@ function showLead(R,force){
   $('leadImg2').onclick=function(){ leadImg(R); };
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
-window.__diag={run:run,getKB:function(){return KB;},getR:function(){return R;},mdVols:mdVols,applyMd:applyMd,applyLayout:applyLayout,reportHtml:reportHtml,
+window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:function(){return R;},extractVal:extractVal,mdVols:mdVols,applyMd:applyMd,applyLayout:applyLayout,reportHtml:reportHtml,
+  /* AI 预判读（2026-12-02 主人定）：prereadInject=测试钩子（一次性，下次 run() 走同一条核验链）；
+     getPreread=读取核验结果与标注；verifyPreRead=资格审查官本体 */
+  prereadInject:function(o){ PREREAD_MOCK=o; },
+  getPreread:function(){ return {pr:PREREAD,note:PREREAD_NOTE}; },
+  verifyPreRead:verifyPreRead,
+  kpiClear:function(){ KPIV={}; if(typeof renderKpi==='function') renderKpi(); },   /* 调试/测试口：清空人工录入与不适用标注 */
   seedText:seedText, akHash:akHash, akMigrate:akMigrate,
   buildCover:function(){return buildCover(LAST.D,LAST.S);},askList:askList,coverStat:function(){return CV?CV.stat:null;},
   dirty:function(){return KPIDIRTY;},   /* 2026-11-11 调试口：读取待生效标注脏标记 */

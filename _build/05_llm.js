@@ -191,6 +191,72 @@
     } catch (e2) { toast('复制失败，请手动选择'); }
   }
 
+  /* ---------------- 功能零：AI 预判读（2026-12-02 主人定 · 全部接管，可接受延时） ----------------
+     AI 零号入场：只「指认」不判分——按覆盖度要求（评分项 + 审查子项名单，不带档位分值，
+     防 AI 学答案）通读脱敏全文，把相关数值 / 原句逐字指认出来；
+     程序 + 知识库做资格审查官（02_app.verifyPreRead：每条 evidence 回原文 indexOf 逐字核验，
+     验过才采纳、验不过丢弃回落正则链路）。档位判定 / K 折算 / 措施匹配全留在程序侧，
+     口径零外泄。关闭 / 超时 / 失败 → 纯程序链路照旧（降级旁路）。 */
+  var PRE_SYS = '你是外包项目走访材料的「数据指认员」。给你：① 一份项目走访口述与补充信息全文（已脱敏，可能含表格，列间以空格分隔）；② 本次诊断的「覆盖度要求清单」（评分项与审查子项名单）。\n'
+    + '你的任务只有一个：在原文里把与每个评分项、每个审查子项直接相关的【数值】或【原句】找出来并逐字引用。绝不判分、绝不评价、绝不计算、绝不换算单位。\n'
+    + '严格要求：\n'
+    + '1. kpis：只收录原文里明确写了数值的评分项。v 填原文数字（保留原样，如 1.5、92、100，不要换算、不要补百分号）；'
+    + 'ev 必须是从原文逐字照抄的一小段（≤60 字，必须完整包含该数值及其指标名），一个字都不能改写；\n'
+    + '2. 表格行：原文表格同一行里的数值也要认，ev 引用时把该行相关部分照抄（列之间用空格）；'
+    + '若同一行同时给出「系统口径」与「实际口径」两个值，v 填实际口径、sys 填系统口径，ev 需同时覆盖两值；\n'
+    + '3. dims：把与每个审查子项语义相关的原句逐字抄进 sents（每条 ≤120 字，每个子项最多 3 条）；原文没有就不输出该子项；\n'
+    + '4. pains：原文中反映问题 / 不足 / 投诉 / 风险 / 缺失的句子（逐字，最多 6 条）；'
+    + 'hls：反映成果 / 亮点 / 表彰 / 改善成效的句子（逐字，最多 6 条）；\n'
+    + '5. 只依据给定原文，绝不臆造数值、句子、人名；找不到的项直接不输出；宁缺毋滥，拿不准就不给；\n'
+    + '6. 只输出 JSON，不要任何解释文字。\n'
+    + '格式：{"kpis":[{"id":"评分项编码","v":数字,"unit":"%","sys":数字或省略,"ev":"逐字原文"}],'
+    + '"dims":[{"code":"子项编码","sents":["逐字原句"]}],"pains":[{"t":"逐字原句"}],"hls":[{"t":"逐字原句"}]}';
+  function preCoverage() {
+    var KB = D.getKB ? D.getKB() : null;
+    if (!KB || !KB.score || !KB.score.rows) return '';
+    var L = ['【评分项名单】（只指认数值，不判分）'];
+    KB.score.rows.forEach(function (r) {
+      if (r.part === 'P4' || r.type === 'qual') return;
+      L.push('- ' + r.id + ' ' + r.name + '｜目标口径：' + (r.target || '—')
+        + '｜原文常见写法：' + ((r.pat || []).slice(0, 4).join('、') || '—'));
+    });
+    L.push('');
+    L.push('【审查子项名单】');
+    (KB.aspects || []).forEach(function (a) {
+      if (a.code === 'E') return;
+      (a.items || []).forEach(function (it) {
+        L.push('- ' + it.code + ' ' + it.name + '（' + a.name + '）｜关键词：' + ((it.kw || []).slice(0, 6).join('、') || '—'));
+      });
+    });
+    return L.join('\n');
+  }
+  function preRead(rawT) {
+    var cov = preCoverage();
+    if (!cov) return Promise.reject({ code: 'CFG', msg: '知识库未就绪，无法生成覆盖度要求' });
+    var mk = mask(clip(String(rawT || ''), 6000));
+    var user = '【覆盖度要求清单】\n' + cov + '\n\n【项目走访全文（已脱敏）】\n' + mk.text
+      + '\n\n请按要求输出 JSON。';
+    return chat(PRE_SYS, user).then(function (t) {
+      var obj = jsonOf(t);
+      if (!obj) throw { code: 'PARSE', msg: 'AI 预判读返回的不是有效 JSON' };
+      /* 证据回填：AI 引用的是脱敏文本，先在本地还原成真实原文，再交给程序逐字核验 */
+      function um(s) { return unmask(String(s == null ? '' : s), mk.map).trim(); }
+      var out = { kpis: [], dims: [], pains: [], hls: [] };
+      (obj.kpis || []).forEach(function (k) {
+        if (!k || !k.id || k.v == null || k.ev == null) return;
+        out.kpis.push({ id: String(k.id).trim(), v: k.v, unit: k.unit || '',
+          sys: (k.sys != null && !isNaN(parseFloat(k.sys))) ? parseFloat(k.sys) : null, ev: um(k.ev) });
+      });
+      (obj.dims || []).forEach(function (d) {
+        if (!d || !d.code || !d.sents) return;
+        out.dims.push({ code: String(d.code).trim(), sents: d.sents.map(um).filter(Boolean) });
+      });
+      (obj.pains || []).forEach(function (p) { if (p && p.t) out.pains.push({ t: um(p.t) }); });
+      (obj.hls || []).forEach(function (h) { if (h && h.t) out.hls.push({ t: um(h.t) }); });
+      return out;
+    });
+  }
+
   /* ---------------- 悬浮球与抽屉 ---------------- */
   function ensureUI() {
     if ($('aiFab')) return;
@@ -1066,6 +1132,7 @@
     maybeAuto: maybeAuto, autoDiagnose: autoDiagnose, openConfig: openConfig, aiAsk: aiAsk,
     aiGapFor: aiGapFor, sttPick: sttPick,
     chat: chat, cfg: cfg, mask: mask, unmask: unmask, jsonOf: jsonOf,
+    preRead: preRead, preCoverage: preCoverage,
     close: closeDrawer, providers: PROVIDERS
   };
 })();
