@@ -2415,10 +2415,10 @@ function runCoverOnly(){
 
 /* ---------------- 页面备注文字（主人 2026-10-26 定：备注全部后台可增改） ----------------
    KB.hints.items = [{id, slot, text}]。区块类 slot 渲染为该区块顶部的 .hint 段落；
-   特殊槽位：tx/tx2 占位语、holdTip 说话提示、coverTag 标题小字、bKpi 折叠标题。 */
+   特殊槽位：tx/tx2 占位语、holdTip 说话提示、bKpi 折叠标题（coverTag 小字已按主人 2026-12-02 批注删除）。 */
 var HINT_SLOTS={
   bRun:'生成按钮区',bOral:'走访口述区',bSupp:'补充信息区',bCover:'覆盖度检查区',
-  tx:'口述框占位语',tx2:'补充框占位语',holdTip:'说话提示',coverTag:'覆盖度标题小字',bKpi:'指标速填标题'
+  tx:'口述框占位语',tx2:'补充框占位语',holdTip:'说话提示',bKpi:'指标速填标题'
 };
 function applyHints(){
   var items=(KB.hints&&KB.hints.items)||[];
@@ -2735,8 +2735,7 @@ function tabHints(t){
   var DEF={hintCover:'生成诊断后自动逐条核对子项覆盖情况；也可点下方「仅检查覆盖度」先单独跑一遍。',
            tipHold:'点击说话，再点一次结束。',
            phTx:'按下下方金色按钮说话。',
-           phTx2:'录入项目经理补充的客户要求、项目痛点、项目亮点等。将用于提取「客户需求 / 项目痛点 / 项目亮点」。',
-           noteCover:'按知识库子项逐条核对'};
+           phTx2:'录入项目经理补充的客户要求、项目痛点、项目亮点等。将用于提取「客户需求 / 项目痛点 / 项目亮点」。'};
   var h='<div class="actcard" style="margin-bottom:10px"><div class="t">页面备注 · 页面上的提示文字全部可增改</div>'
    +'<div class="d" style="margin-bottom:10px"><b>边改边生效</b>：输入框里一改，页面立刻跟着变，并自动存本机（无需手动保存）；'
    +'点「保存该条 / 保存全部」会额外升版本号并记变更日志。<b>清空文本 = 该处不显示</b>（如已删掉的「评分口径」说明）。'
