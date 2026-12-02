@@ -2348,7 +2348,9 @@ function renderCover(){
        +'<input data-cvx="'+esc(s.id)+'" value="'+esc(COVERX[s.id]||'')+'" placeholder="直接输入实际值（如：实际 98%，10 月达成）"'
        +' style="flex:1;min-width:0;font-size:12px;padding:6px 9px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);outline:none"/>'
        +'<select data-kna="'+esc(s.id)+'" style="max-width:118px;font-size:11.5px">'
-       +'<option value="">标注…</option><option value="NA">无 / 不适用</option><option value="CLR">清除标注</option></select>'
+       +'<option value=""'+(!(KPIV[s.id]&&KPIV[s.id].na)?' selected':'')+'>标注…</option>'
+       +'<option value="NA"'+(KPIV[s.id]&&KPIV[s.id].na?' selected':'')+'>无 / 不适用</option>'
+       +'<option value="CLR">清除标注</option></select>'
        +'</div>';
     });
   }
@@ -2376,10 +2378,11 @@ function renderCover(){
   Array.prototype.forEach.call(box.querySelectorAll('[data-kna]'),function(el){
     el.addEventListener('change',function(){
       var id=this.getAttribute('data-kna'), v=this.value;
-      this.value='';
-      if(v==='NA'){ KPIV[id]={na:true,v:'',manual:false}; toast(id+' 已标「无/不适用」，点「补充信息并入重跑」后计入 K 折算'); }
-      else if(v==='CLR'){ delete KPIV[id]; toast(id+' 标注已清除，点「补充信息并入重跑」后生效'); }
-      else return;
+      /* 主人 2026-12-02 定：下拉框回显当前标注状态——选「无/不适用」后保持显示该选项，
+         清除后回到「标注…」；不再无条件复位，避免看起来「点了没反应」 */
+      if(v==='NA'){ KPIV[id]={na:true,v:'',manual:false}; this.value='NA'; toast(id+' 已标「无/不适用」，点「补充信息并入重跑」后计入 K 折算'); }
+      else if(v==='CLR'){ delete KPIV[id]; this.value=''; toast(id+' 标注已清除，点「补充信息并入重跑」后生效'); }
+      else { this.value=(KPIV[id]&&KPIV[id].na)?'NA':''; return; }
       if(typeof renderKpi==='function') renderKpi();
       KPIDIRTY=true;   /* 2026-11-11 主人定：不自动重跑，等手动「补充信息并入重跑」 */
     });
