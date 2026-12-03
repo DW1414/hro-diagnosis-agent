@@ -82,3 +82,15 @@ _build/_yulong_input.txt
 # 本地版本备份与另存档（不进公开仓库，2026-12-02）
 _bak_v2.4.3_*.html
 ops-diagnosis-agent_AI预判读版_*.html
+
+# 固德威项目内部材料（含客户名/项目细节，不入库）
+_build/_gudewei_input.txt
+_build/_gudewei_v1.txt
+_gudewei_input.txt
+固德威项目_诊断智能体口述案例_纯文本版.txt
+固德威口述案例_演示值说明.md
+.sheet-materials/
+固德威项目_诊断智能体口述案例.docx
+output/
+_build/probe_gudewei.js
+_build/test_hl_order.js

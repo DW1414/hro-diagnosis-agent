@@ -916,6 +916,84 @@ function gateHl(h){
   h.level = ev>=2 ? '亮点' : (ev===1 ? '阶段性成效' : '待确认');
   return h;
 }
+/* 主人 2026-12-02 定：速览卡亮点 TOP 按「主题优先档」排序（不再只看 gate 线索数）
+   1 客户表彰 > 2 改善/管理提升 > 3 特色活动/关怀 > 4 领先指标 > 5 创新/标杆 > 6 未归类
+   第 4 档内部再按指标优先度：利润达成率 > 招聘费占比 > 离职率 > 内荐自招率 */
+var HL_TIER_PAT={
+  honor:['表彰','表扬信','表扬','奖状','奖杯','获奖','获客户','锦旗','客户好评','客户认可','书面好评'],
+  improve:['改善','提升','优化','降低','下降','提效','增效','减员','降本','突破','闭环','标准化','SOP','精益','管理提升','专项治理','改造','革新','规范'],
+  care:['关怀','员工活动','团建','生日','慰问','帮扶','文体','暖心','工会','关爱','送温暖','活动'],
+  mProfit:['利润达成率','利润达成','累计利润','利润'],
+  mFee:['招聘费占比','招聘费用占比','招聘成本占比','招聘费率'],
+  mTurn:['离职率','流失率','系统离职率'],
+  mInner:['内荐自招率','内荐','自招','内推'],
+  innov:['创新','首创','标杆','领先','借鉴','推广','复制','自动化','数字化','上线','专利']
+};
+/* 主人 2026-12-02 定：改善类亮点必须「达优秀」才算亮点（知识库 01 卷 D3 有效性第4档
+   「指标达标且有量化收益」+ 量化参考线：线体平衡率>90%、5S≥98%、FPY≥99%、改善闭环率100%、
+   提案人均≥4.6、多能工≥60% 等）。只写「提升/改善」无数字、或仅达标未优秀的降为阶段性成效，
+   不进亮点 TOP。仅作用于改善类（档2），表彰/指标/关怀/创新不受此限。 */
+var EXC_LINE=[
+  {k:'线体平衡率',v:90,op:'>'},{k:'平衡率',v:90,op:'>'},
+  {k:'5S',v:98,op:'>='},{k:'FPY',v:99,op:'>='},{k:'改善闭环率',v:100,op:'>='},
+  {k:'提案',v:4.6,op:'>='},{k:'多能工',v:60,op:'>='},{k:'OTD',v:99.5,op:'>='},
+  {k:'巡检覆盖',v:100,op:'>='},{k:'离职率',v:8,op:'<'},{k:'内荐自招率',v:60,op:'>='},
+  {k:'招聘费',v:20,op:'<'},{k:'利润达成率',v:120,op:'>='}
+];
+var EXC_GAIN=['节约','节省','省约','省下','省','减员','增效','降本','收益','提升','提高','下降','降低','达成','超额','突破','个点','万元','元/','%'];
+function improveIsExcellent(s){
+  s=String(s||'');
+  /* 结果型优秀：零事故/零投诉/全覆盖等硬成果自带优秀属性，无需数字单位 */
+  if(hasAny(s,['零事故','0事故','零投诉','零伤亡','无事故','全覆盖','100%覆盖','满分','零缺陷','零返工'])) return true;
+  var ns=listNums(s);
+  if(!ns.length) return false;                       // 无量化 → 不算优秀
+  var lineHit=false;
+  for(var i=0;i<EXC_LINE.length;i++){
+    var L=EXC_LINE[i];
+    if(s.indexOf(L.k)<0) continue;
+    lineHit=true;
+    /* 取最有利的数字：改善句常有「从X提升到Y」两个值，判定看结果值（最大/最小按方向） */
+    var vs=ns.map(function(n){return n.v;});
+    var v=L.op==='<' ? Math.min.apply(null,vs) : Math.max.apply(null,vs);
+    if(L.op==='>'  && v>L.v) return true;
+    if(L.op==='>=' && v>=L.v) return true;
+    if(L.op==='<'  && v<L.v) return true;
+  }
+  if(lineHit) return false;  /* 命中标杆线但未达线 → 明确不优秀，不再走收益兜底 */
+  /* 未命中具体标杆线：要求「量化收益」——数字带 %|万元|元|点 等收益单位，
+     且搭配收益词（省/节约/减员/增效/提升…），如「每周省约8000元」「效率提升30个点」。
+     不再要求首个数字≥10：改善句常先出现「4-5车」等过程数，收益值在其后。 */
+  var gainNum=ns.some(function(n){ return /%|‰|万元|万|元|点/.test(n.unit); });
+  var reached=hasAny(s,['达标','达成','100%','全覆盖','超额','满分','优秀','标杆','领先']);
+  return !!(gainNum && (reached || hasAny(s,EXC_GAIN)));
+}
+/* 主人 2026-12-02 定：档2 改善未达优秀线 / 档4 指标未达画像线 → 降为阶段性成效
+   （不进亮点 TOP/优势栏/Part.4 加分）；表彰/关怀/创新档不受限 */
+function applyExcellentGate(h){
+  if(!h) return h;
+  var t=hlTopicRank(h.t).tier;
+  if((t===2 || t===4) && !improveIsExcellent(h.t)){
+    h.level='阶段性成效';
+    h.why=(h.why||[]).concat([t===4?'指标未达画像线':'改善未达优秀线']);
+    h.gate=Math.min(h.gate,1);
+  }
+  return h;
+}
+function hlTopicRank(t){
+  var s=String(t||'');
+  /* 判断顺序：表彰 > 指标 > 关怀 > 改善 > 创新。
+     具体指标名优先于通用改善动词——「内荐自招率提升至55%」应归指标档(4-3)，
+     不能被「提升」抢进改善档(2)；返回 tier 仍按主人给的展示优先级编号。 */
+  if(hasAny(s,HL_TIER_PAT.honor)) return {tier:1,sub:0};
+  if(hasAny(s,HL_TIER_PAT.mProfit)) return {tier:4,sub:0};
+  if(hasAny(s,HL_TIER_PAT.mFee)) return {tier:4,sub:1};
+  if(hasAny(s,HL_TIER_PAT.mTurn)) return {tier:4,sub:2};
+  if(hasAny(s,HL_TIER_PAT.mInner)) return {tier:4,sub:3};
+  if(hasAny(s,HL_TIER_PAT.care)) return {tier:3,sub:0};
+  if(hasAny(s,HL_TIER_PAT.improve)) return {tier:2,sub:0};
+  if(hasAny(s,HL_TIER_PAT.innov)) return {tier:5,sub:0};
+  return {tier:6,sub:0};
+}
 function extractInfo(T,tx2){
   var needPats=KB.extract.need.pat, neg=KB.extract.pain.neg, pos=KB.extract.hl.pos;
   var ss=sentences(T), s2=sentences(tx2||'');
@@ -936,7 +1014,7 @@ function extractInfo(T,tx2){
         sus:!!hasAny(s,SUSL),show:!!hasAny(s,SHOWL),src:isSup?'项目经理补充':'走访口述'});
     }
   });
-  hls.forEach(gateHl);
+  hls.forEach(function(h){ gateHl(h); applyExcellentGate(h); });
   return {needs:needs,pains:pains,hls:hls};
 }
 
@@ -1491,10 +1569,14 @@ function run(){
   if(RUNBUSY){ toast('诊断进行中，请稍候…'); return; }
   var T1=($('tx').value||'').trim(), T2=($('tx2').value||'').trim();
   if(!T1 && !T2){ toast('请先录入走访口述或项目经理补充信息'); return; }
+  /* 主人 2026-12-02 两条批注：①点击诊断没立刻弹到上面 → 入口即回顶部，不等预判读/分步重放结束；
+     ②补入信息重跑后下方旧评分分析页面没关 → 入口无条件先藏旧报告（原来只在 aiOn 时藏，且在 runCore 里，重跑闪现）。 */
+  window.scrollTo({top:0,behavior:'smooth'});
+  var crHide=document.getElementById('cardReport'); if(crHide) crHide.hidden=true;
   /* 测试钩子优先（一次性消费，test_yulong D 组用）：模拟 AI 预判读返回，走同一条核验链 */
   if(PREREAD_MOCK){
     var mock=PREREAD_MOCK; PREREAD_MOCK=null;
-    RUNBUSY=true; treeMode(false); pReset();
+    pReset(); treeMode(false); RUNBUSY=true;   /* 先 pReset（内部 treeMode(true)），再切诊断态：顺序反了会停在树状图 */
     pNow('AI 预判读 · 通读全文…'); paintProgress(12,0,'AI 预判读 · 通读全文…');
     var TT0=T1+'\n'+T2;
     PREREAD=verifyPreRead(mock,TT0);
@@ -1506,7 +1588,7 @@ function run(){
   var llm=window.__llm;
   var useAI=!!(llm&&llm.cfg&&llm.cfg().on&&typeof llm.preRead==='function');
   if(!useAI){ PREREAD=null; PREREAD_NOTE=''; runCore(); return; }
-  RUNBUSY=true; treeMode(false); pReset();
+  pReset(); treeMode(false); RUNBUSY=true;   /* 先 pReset（内部 treeMode(true)），再切诊断态：顺序反了会停在树状图 */
   pNow('AI 预判读 · 通读全文（约 10-30 秒）…');
   paintProgress(12,0,'AI 预判读 · 通读全文…');
   var TT=T1+'\n'+T2, gen=RUNGEN;
@@ -1565,9 +1647,9 @@ function runCore(){
     });
     (PREREAD.hls||[]).forEach(function(h){
       if(!h||!h.t||E.hls.some(function(x){return x.t===h.t;})) return;
-      E.hls.push(gateHl({t:h.t,pos:hasAny(h.t,KB.extract.hl.pos),
+      E.hls.push(applyExcellentGate(gateHl({t:h.t,pos:hasAny(h.t,KB.extract.hl.pos),
         num:(listNums(h.t).length?listNums(h.t)[0]:null),
-        sus:!!hasAny(h.t,SUSL),show:!!hasAny(h.t,SHOWL),src:'AI 预判读'}));
+        sus:!!hasAny(h.t,SUSL),show:!!hasAny(h.t,SHOWL),src:'AI 预判读'})));
     });
   }
   pLog('S4','客户需求 '+E.needs.length+' 条 / 项目痛点 '+E.pains.length+' 条 / 亮点候选 '+E.hls.length+' 条（门槛判定后入报告）。', E.needs.length||E.pains.length?'ok':'warn');
@@ -1614,7 +1696,9 @@ function runCore(){
   var INNOV=['创新','首创','改善','标杆','推广','借鉴','自动化','减员','库位','目视化','精益'],
       RISK=['风险','预防','隐患','预案','规避','安全','稽核','审计','合规','闭环'];
   function pickBonus(kw){
-    var hit=hlAll.filter(function(h){return hasAny(h.t,kw);});
+    /* 主人 2026-12-02 定：Part.4 加分只认真亮点（level=亮点），
+       改善未达优秀被降为阶段性成效的不得计入加分 */
+    var hit=hlAll.filter(function(h){return h.level==='亮点' && hasAny(h.t,kw);});
     return hit.length?hit[0]:null;
   }
   var bInnov=pickBonus(INNOV), bRisk=pickBonus(RISK);
@@ -1705,7 +1789,7 @@ function runCore(){
   /* 2.4 修缮（主人 2026-11-30 定）：AI 开启时内置规则完成≠诊断完成——
      环分步爬到 90% 后停「AI 分析中」、报告区不展示，AI 融入完成才 100% 出报告。 */
   var aiOn=!!(window.__llm&&window.__llm.cfg&&window.__llm.cfg().on);
-  if(aiOn){ var cr0=document.getElementById('cardReport'); if(cr0) cr0.hidden=true; }  /* 同步先藏旧报告，动画期间不闪现 */
+  if(aiOn){ var cr0=document.getElementById('cardReport'); if(cr0) cr0.hidden=true; }  /* 幂等：run() 入口已先藏，这里兜底（例如直接调 runCore 的测试路径） */
   /* 2026-12-01 主人批注「点击后直接是90%」：S1–S6 分步重放，每 150ms 一帧，
      环 14%→28%→43%→57%→71%→86%→90% 平滑爬升，日志按步骤逐批落位 */
   var gen=RUNGEN;
@@ -3999,8 +4083,16 @@ function leadInner(R){
   var dims=leadAgg(R);
   /* 主人 2026-12-01 定：速览两条 TOP 列表内部先做「同一件事」去重，不足 3 条用后续候选补足，不凑重复项 */
   /* 亮点 TOP3（2026-11-30 主人定：速览卡增加亮点描述）；R.hl 为门槛判定后的亮点候选 */
+  /* 主人 2026-12-02 定：亮点 TOP 按主题优先档排序（客户表彰 > 改善/管理提升 > 特色活动/关怀
+     > 领先指标[利润达成率>招聘费占比>离职率>内荐自招率] > 创新/标杆）；同档保持原 gate 降序 + 出现顺序 */
   var hls=dedupTexts((R.hl||[]).filter(function(x){return x.level==='亮点'||x.level==='阶段性成效';})
-    .map(function(x){return String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'');})).slice(0,3);
+    .map(function(x){return String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'');}))
+    .sort(function(a,b){
+      var ra=hlTopicRank(a), rb=hlTopicRank(b);
+      if(ra.tier!==rb.tier) return ra.tier-rb.tier;
+      if(ra.sub!==rb.sub) return ra.sub-rb.sub;
+      return 0;
+    }).slice(0,3);
   var fx=[], fxSeen=[];
   (R.fixes||[]).forEach(function(f){
     if(fx.length>=3) return;
@@ -4144,6 +4236,8 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
   getPreread:function(){ return {pr:PREREAD,note:PREREAD_NOTE}; },
   verifyPreRead:verifyPreRead,
   kpiClear:function(){ KPIV={}; if(typeof renderKpi==='function') renderKpi(); },   /* 调试/测试口：清空人工录入与不适用标注 */
+  hlTopicRank:hlTopicRank, improveIsExcellent:improveIsExcellent, applyExcellentGate:applyExcellentGate, listNums:listNums,  /* 2026-12-02 主人定：亮点主题优先档 + 改善优秀门槛，供回归测试 */
+  leadInner:leadInner,       /* 2026-12-02 调试口：速览卡 HTML，供亮点 TOP 排序验证 */
   seedText:seedText, akHash:akHash, akMigrate:akMigrate,
   buildCover:function(){return buildCover(LAST.D,LAST.S);},askList:askList,coverStat:function(){return CV?CV.stat:null;},
   dirty:function(){return KPIDIRTY;},   /* 2026-11-11 调试口：读取待生效标注脏标记 */
