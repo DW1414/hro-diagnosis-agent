@@ -82,6 +82,7 @@ _build/_yulong_input.txt
 # 本地版本备份与另存档（不进公开仓库，2026-12-02）
 _bak_v2.4.3_*.html
 ops-diagnosis-agent_AI预判读版_*.html
+ops-diagnosis-agent_书面化版_*.html
 
 # 固德威项目内部材料（含客户名/项目细节，不入库）
 _build/_gudewei_input.txt
@@ -94,3 +95,19 @@ _gudewei_input.txt
 output/
 _build/probe_gudewei.js
 _build/test_hl_order.js
+_build/_chk_v3.js
+_build/_chk_voice.js
+_build/_chk_hl.js
+_build/_tighten9.py
+_build/_voice.py
+_build/_find9.py
+
+# 本轮（2026-12-03）线下版副本
+ops-diagnosis-agent_书面化*_*.html
+_build/test_bottomline.js
+_build/test_p0.js
+_build/test_condense.js
+_build/_voice_out.txt
+_build/_gudewei_v2_input.txt
+_build/_gudewei_v3_input.*
+整改项措施串台排查清单_*.md

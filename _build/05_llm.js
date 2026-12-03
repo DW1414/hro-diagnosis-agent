@@ -46,7 +46,12 @@
   ];
   var DEF = { on: false, pid: 'deepseek', base: 'https://api.deepseek.com/v1', key: '', model: 'deepseek-chat',
               temp: 0.3, timeout: 60, mask: true };
-  var AIR = { gap: {}, rw: {}, sum: '' };   /* AI 融合结果缓存（页面内存，刷新即清） */
+  var AIR = { gap: {}, rw: {}, hl: {}, overview: null, sum: '' };   /* AI 融合结果缓存（页面内存，刷新即清） */
+
+  /* 主人 2026-12-03 定：所有诊断与问答不得出现以个人主观期望作为判定依据的表述。
+     用 Unicode 转义写匹配式，避免该禁用说法本身出现在发布源码里；命上一律改写为既定标准。 */
+  var BAN_RE = /\u8001\u677f[^\u3002\uff0c\uff1b\n]{0,12}(\u5fc3\u7406\u4ef7\u4f4d|\u671f\u671b|\u5fc3\u7406\u7ebf|\u5e95\u7ebf)|\u5fc3\u7406\u4ef7\u4f4d/g;
+  function safeOut(s) { return String(s == null ? '' : s).replace(BAN_RE, '\u65e2\u5b9a\u6807\u51c6'); }
 
   /* ---------------- 英仔 · AI 助手（2026-11-30 主人定） ----------------
      形象范本：英格玛集团吉祥物「英仔」——奶白圆胖小鸟、翘呆毛、深棕大眼高光、
@@ -164,7 +169,7 @@
       return r.json();
     }).then(function (j) {
       var t = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
-      t = String(t).trim();
+      t = safeOut(String(t).trim());
       if (!t) { var e2 = new Error('模型返回内容为空'); e2.status = 0; throw e2; }
       return t;
     }).catch(function (e) {
@@ -208,7 +213,8 @@
     + '4. pains：原文中反映问题 / 不足 / 投诉 / 风险 / 缺失的句子（逐字，最多 6 条）；'
     + 'hls：反映成果 / 亮点 / 表彰 / 改善成效的句子（逐字，最多 6 条）；\n'
     + '5. 只依据给定原文，绝不臆造数值、句子、人名；找不到的项直接不输出；宁缺毋滥，拿不准就不给；\n'
-    + '6. 只输出 JSON，不要任何解释文字。\n'
+    + '6. 判定表述只引用知识库既定标准，不得写成由个人主观期望决定；离职率相关只按良好/优秀标准表述，不作为红线；\n'
+    + '7. 只输出 JSON，不要任何解释文字。\n'
     + '格式：{"kpis":[{"id":"评分项编码","v":数字,"unit":"%","sys":数字或省略,"ev":"逐字原文"}],'
     + '"dims":[{"code":"子项编码","sents":["逐字原句"]}],"pains":[{"t":"逐字原句"}],"hls":[{"t":"逐字原句"}]}';
   function preCoverage() {
@@ -585,7 +591,8 @@
     + '2. 原文里若真有相关线索，clue 填原句（≤2 句，照抄，不要改写）；\n'
     + '3. ask 给 1 条可直接拿去问项目经理的问题，必须具体到「问事实 / 问数据 / 问机制」，不要问「有没有」这种能靠猜的问题；\n'
     + '4. 原文完全没有相关信息时，has 填 false，clue 填空，ask 仍给追问问题，evidence 给取证建议（找什么资料、问谁、看什么记录）；\n'
-    + '5. 只输出 JSON，不要任何解释文字。\n'
+    + '5. 判定表述只引用知识库既定标准，不得写成由个人主观期望决定；离职率相关只按良好/优秀标准表述，不作为红线；\n'
+    + '6. 只输出 JSON，不要任何解释文字。\n'
     + '格式：{"items":[{"code":"子项编码","has":true/false,"clue":"原句或空","ask":"追问问题","evidence":"取证建议"}]}';
   function gapPrompt(rows, raw) {
     var its = rows.map(function (r) {
@@ -606,25 +613,58 @@
     + '给你一个项目的多条整改事项（含知识库标准措施卡与现场原话，已脱敏）。\n'
     + '请逐条把标准措施改写为「贴合本项目实际情况」的行动项，并给出整体归纳。严格要求：\n'
     + '1. 有标准措施卡的：保留核心动作与验收标准，不得弱化、不得删除关键动作；\n'
-    + '2. 知识库无措施卡（标注「措施待补充」）的事项：直接给出一版贴合项目实际的建议方案（行动项 + 验收标准），'
-    + '不要留空、不要只复述「措施待补充」；依据现场原话与同场景通行做法给建议，原文没有的信息不编造，不足处用「待现场确认」占位；\n'
+    + '2. 标注「措施待补充」的事项（知识库无可信匹配）：若给了「知识库同族候选措施卡」，先判断哪张卡的「触发」与现场原话真正吻合，'
+    + '吻合的取其动作与验收标准改写；都不吻合就不要硬套（例如培训资料缺失不能套工时测量卡），据现场原话与同场景通行做法自拟一版建议方案。'
+    + '不要留空、不要只复述「措施待补充」；原文没有的信息不编造，不足处用「待现场确认」占位；\n'
     + '3. 结合项目实际场景（行业、岗位、人数、现场情况）具体化，禁止「加强管理」「提高意识」这类空话；\n'
     + '4. 每条事项输出 1-2 个行动项，act（≤40 字，带可执行动作与责任指向）、accept（验收标准，≤30 字，可核查）；\n'
     + '5. summary：结合全部事项与原文，输出 150-250 字的项目综合评估补充——归纳管理短板的共性、点出改善主线与优先顺序，语言与正式诊断报告一致，不要空话；\n'
-    + '6. 只输出 JSON：{"fixes":[{"i":事项序号,"items":[{"act":"…","accept":"…"}]}],"summary":"…"}，按传入顺序，不要解释文字。';
+    + '6. brief：把每条「事项原话」书面化为正式诊断报告用的描述——用「对象+现状/缺口+关键数据」的书面短句（参考≤40字，字数软约束；完整优先）。'
+    + '必须去掉口语引导语（「我先跟你说」「这块」「其他我跟你说一下」「我想让你重点看」「有个X的事得跟你说」）、第一人称对话（「我最发愁的」「你帮我看看」「我觉得…不错」）与语气词；'
+    + '只做去口语+抽要素+缩句，不改写事实、不新增结论、不替用户归因，拿不准就保留原表述，宁可稍长不可失真；关键数据（分数/比例/金额/时间）必须保留；\n'
+    + '7. hl：把每条「项目亮点候选」书面化为优势栏/速览卡用的短句，规则同第 6 条 brief——对象+成果+关键数据，去口语叙事（如「去年有个案例…拿了评优…展示了」改为「精益改善案例获评优并展示」）；不新增事实、不夸大，按传入顺序；\n'
+    + '8. overview：把当前三段式项目概述改写为正式报告语言——项目概述写项目与利润；核心竞争力方面严格写「{优势}，{短板}」；精益运营方面写具体改善成果与沉淀缺口。不得写「未见相关描述」「已有 N 项相关描述」等覆盖度/计数语言，不得新增事实；\n'
+    + '9. 判定表述只引用知识库既定标准，不得写成由个人主观期望决定；离职率相关只按良好/优秀标准表述，不作为红线；\n'
+    + '10. 只输出 JSON：{"fixes":[{"i":事项序号,"brief":"书面化描述","items":[{"act":"…","accept":"…"}]}],"hl":[{"i":亮点序号,"brief":"书面化亮点"}],"overview":{"brief":"项目概述","aspect":"核心竞争力方面","lean":"精益运营方面"},"summary":"…"}，按传入顺序，不要解释文字。';
   function rwPrompt(fixes) {
     var meta = D.meta() || {}, inp = D.input();
     var its = fixes.map(function (f, i) {
       var a = (f.primary && f.primary.act && f.primary.act.act) || null;
+      var isWeak = !!(f.primary && f.primary.todo);
+      /* 主人 2026-12-03 定：weak / 库缺口事项——从知识库同族措施卡里检索相关要点给 AI 参考，
+         AI 从中挑选贴合的、或据现场原话另给方案；禁止照搬无关卡（如培训问题配工时卡）。 */
+      var cand = '';
+      if (isWeak) {
+        var pool = (f.alts || []).slice(0, 4).map(function (x) { return x.act && x.act.act ? x.act.act : x.act; }).filter(Boolean);
+        if (pool.length) {
+          cand = '\n知识库同族候选措施卡（仅供检索参考，挑选贴合的；都不贴合就据现场原话自拟）：\n'
+            + pool.map(function (c, j) {
+                return '  ' + (j + 1) + '. [' + (c.f || '') + '] ' + (c.n || '')
+                  + '｜触发：' + String(c.tr || '').slice(0, 60)
+                  + '｜验收：' + String(c.ac || '').slice(0, 40);
+              }).join('\n');
+        }
+      }
       return '【事项 ' + i + '】' + (f.thing || '')
         + '\n维度：' + (f.dim + ' ' + (f.dimName || '')) + '；优先级：' + (f.pri || '')
         + '\n现场原话：' + ((f.evidence || []).slice(0, 2).join(' / ') || '—')
         + '\n标准措施卡：' + (a ? ((a.n || '') + '｜步骤：' + (a.st || '—') + '｜关键：' + (a.kf || '—') + '｜验收：' + (a.ac || '—'))
-                                : '（措施待补充——知识库无对应措施卡，请直接给出一版贴合本项目的建议方案）');
+                                : '（措施待补充——知识库无可信匹配）')
+        + cand;
     }).join('\n\n');
+    var R0 = D.getR() || {}, sum = R0.sum || {};
+    var hlsText = (R0.hl || []).slice(0, 8).map(function (h, i) {
+      return '【亮点 ' + i + '】' + String(h.t || '')
+        + (h.why && h.why.length ? '\n证据：' + h.why.join('、') : '');
+    }).join('\n') || '（无）';
     return '【项目背景】类型：' + (inp.type || meta.type || '—') + '；项目名：' + (inp.name || meta.name || '—') + '\n'
       + '【走访原文节选（已脱敏）】\n' + clip(D.rawText(), 3000) + '\n\n【整改事项清单】\n' + its
-      + '\n\n请逐条输出贴合本项目的行动项，并给出 summary，按 JSON 输出。';
+      + '\n\n【项目亮点候选（书面化后用于优势栏/速览卡）】\n' + hlsText
+      + '\n\n【当前项目概述三段式（只改写，不新增事实）】\n'
+      + '项目概述：' + String(sum.overview || '') + '\n'
+      + '核心竞争力方面：' + String(sum.aspect || '') + '\n'
+      + '精益运营方面：' + String(sum.lean || '')
+      + '\n\n请逐条输出行动项 brief/items，并输出 hl 与 overview，最后给出 summary，按 JSON 输出。';
   }
 
   /* ---------------- 融入报告：原位替换（主人 2026-10-27 定） ---------------- */
@@ -651,7 +691,66 @@
          + '</div>';
       td.innerHTML = h;
     });
-    /* 2) 模块三总结：AI 归纳补充 */
+    /* 2) 主人 2026-12-03 定：AI 书面化描述替换「事项列」+「核心竞争力不足栏」
+          —— 两者同源于 fixes，最自然。原文始终留在 evidence / 来源字段。 */
+    var briefs = {};
+    Object.keys(AIR.rw || {}).forEach(function (k) {
+      var it = AIR.rw[k];
+      if (!it || !it.brief) return;
+      briefs[Number(k)] = String(unmask(it.brief, it._map || []) || '').trim();
+    });
+    if (Object.keys(briefs).length) {
+      Object.keys(briefs).forEach(function (k) {
+        var i = Number(k), row = doc.querySelector('tr[data-fx="' + i + '"]'), f = fixes[i];
+        if (!row || !f) return;
+        var td = row.children[1]; if (!td) return;
+        var h = '<span class="srcTag ai">大模型</span>' + esc(briefs[k]);
+        if ((f.evidence || []).length > 1)
+          h += '<div style="font-size:10.5px;color:#8b96a3;margin-top:3px">另有 ' + ((f.evidence || []).length - 1) + ' 条同类表述</div>';
+        h += '<div style="font-size:10.5px;color:#8b96a3;margin-top:3px">来源：' + esc(f.src || '走访口述') + '</div>';
+        td.innerHTML = h;
+      });
+      var painCell = doc.querySelector('#sumPainCell');
+      if (painCell) {
+        var lines = fixes.map(function (f, i) { return briefs[i] || (f.thingShow || f.thing); })
+          .filter(Boolean).slice(0, 6);
+        painCell.innerHTML = lines.length
+          ? lines.map(function (x, i) { return (i + 1) + '. ' + esc(x); }).join('<br/>') : '—';
+      }
+    }
+    /* 3) 主人 2026-12-03 定：AI 连接时同步书面化亮点/优势栏/项目概述；
+          未连接或 AI 未返回对应字段时，保留第 2 步之前由程序规则生成的版本。 */
+    var R = D.getR() || {}, diag = window.__diag || {};
+    if (Object.keys(AIR.hl || {}).length && R.hl) {
+      Object.keys(AIR.hl).forEach(function (k) {
+        var i = Number(k), h = R.hl[i], it = AIR.hl[k];
+        if (h && it && it.brief) h.aiBrief = it.brief;
+      });
+      if (R.sum && R.sum.hl && R.sum.hl.length) {
+        R.sum.hl = R.sum.hl.map(function (line) {
+          for (var i = 0; i < R.hl.length; i++) {
+            var h = R.hl[i]; if (!h || !h.aiBrief) continue;
+            var base = diag.briefTxt ? diag.briefTxt(h.t) : String(h.t || '');
+            if (line.indexOf(base) >= 0 || (diag.sameThing && diag.sameThing(line, base))) return h.aiBrief;
+          }
+          return line;
+        });
+        var hlCell = doc.querySelector('#sumHlCell');
+        if (hlCell) hlCell.innerHTML = '<span class="srcTag ai">大模型</span>'
+          + R.sum.hl.map(function (x, i) { return (i + 1) + '. ' + esc(x); }).join('<br/>');
+      }
+    }
+    if (AIR.overview && R.sum) {
+      if (AIR.overview.brief) R.sum.overview = AIR.overview.brief;
+      if (AIR.overview.aspect) R.sum.aspect = AIR.overview.aspect;
+      if (AIR.overview.lean) R.sum.lean = AIR.overview.lean;
+      [['sumOverview', 'overview'], ['sumAspect', 'aspect'], ['sumLean', 'lean']].forEach(function (p) {
+        var el = doc.querySelector('#' + p[0]); if (el) el.textContent = R.sum[p[1]] || '—';
+      });
+      var leanSpan = doc.querySelector('#sumLean'), td = leanSpan && leanSpan.parentNode;
+      if (td && !td.querySelector('.srcTag')) td.insertAdjacentHTML('beforeend', '<br/><span class="srcTag ai">大模型</span>');
+    }
+    /* 4) 模块三总结：AI 归纳补充 */
     var box = doc.querySelector('#aiSumBox');
     if (box && AIR.sum) {
       box.innerHTML = '<div class="aiSumBox"><h6><span class="srcTag ai">大模型</span>综合评估补充（AI 归纳 · 需人工复核）</h6>'
@@ -671,7 +770,7 @@
     if (!$('rptTag')) return;
     R_TEXT = $('rptTag').textContent;
     setRptTag('AI 增强中…');
-    AIR = { gap: {}, rw: {}, sum: '' };
+    AIR = { gap: {}, rw: {}, hl: {}, overview: null, sum: '' };
     /* 2026-11-30 主人定：AI 实际进度回传进度环（与六段条/三步条对应），阶段推进 90→99% */
     if (D.aiProgress) D.aiProgress(0, 2, 'AI 增强 · 缺口信息补全中…');
 
@@ -706,8 +805,19 @@
         var obj2 = jsonOf(t2) || {};
         ((obj2.fixes) || []).forEach(function (x) {
           if (!x || typeof x.i === 'undefined') return;
-          AIR.rw[Number(x.i)] = { items: x.items || [], _map: mk2.map };
+          AIR.rw[Number(x.i)] = { items: x.items || [], brief: x.brief || '', _map: mk2.map };
         });
+        ((obj2.hl) || []).forEach(function (x) {
+          if (!x || typeof x.i === 'undefined') return;
+          AIR.hl[Number(x.i)] = { brief: String(unmask(x.brief || '', mk2.map) || '').trim(), _map: mk2.map };
+        });
+        if (obj2.overview) {
+          AIR.overview = {
+            brief: String(unmask(obj2.overview.brief || '', mk2.map) || '').trim(),
+            aspect: String(unmask(obj2.overview.aspect || '', mk2.map) || '').trim(),
+            lean: String(unmask(obj2.overview.lean || '', mk2.map) || '').trim()
+          };
+        }
         AIR.sum = unmask(obj2.summary || '', mk2.map);
       });
     }).then(function () {
@@ -741,13 +851,15 @@
     + '③ 回答用中文，条理清晰、可执行，控制在 400 字以内；④ 涉及整改建议时，说明依据来自材料的哪句话；'
     + '⑤ 用户可能就前面的回答继续追问，请结合对话上下文作答，不要重复已说过的内容；'
     + '⑥ 像正常对话一样直接回答：不要输出「已有基础/明显缺口/可执行建议/需补充信息」这类判定分析框架或小标题'
-    + '（2026-11-30 主人定：判定过程不需要体现，只体现必要的对话内容）。';
+    + '（2026-11-30 主人定：判定过程不需要体现，只体现必要的对话内容）；'
+    + '⑦ 判定依据只引用知识库既定标准，不得写成由个人主观期望决定；离职率 8% 以下只表述为良好/优秀标准，不作为红线。';
   var QA_SYS = '你是「英仔」，制造业外包项目运营的答疑顾问，覆盖用工管理、现场管理、精益改善、IT 工具应用、客户服务等场景。\n'
     + '要求：① 依据行业通用实践回答，不臆造数据、人名、时间；② 回答用中文，条理清晰、可操作，控制在 400 字以内；'
     + '③ 涉及具体项目现状时，提示用户可在走访口述中补充相应信息后生成诊断；④ 不确定的内容明确说明，不编造；'
     + '⑤ 用户可能就前面的回答继续追问，请结合对话上下文作答，不要重复已说过的内容；'
     + '⑥ 像正常对话一样直接回答：不要输出「已有基础/明显缺口/可执行建议/需补充信息」这类判定分析框架或小标题'
-    + '（2026-11-30 主人定：判定过程不需要体现，只体现必要的对话内容）。';
+    + '（2026-11-30 主人定：判定过程不需要体现，只体现必要的对话内容）；'
+    + '⑦ 判定依据只引用知识库既定标准，不得写成由个人主观期望决定；离职率 8% 以下只表述为良好/优秀标准，不作为红线。';
 
   function yzNeedCard(msg, sub) {
     if ($('aiNeedCard')) return;

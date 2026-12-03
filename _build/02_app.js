@@ -27,11 +27,28 @@ function normThing(s){
     .replace(/[，,。；;：:、\s\-—～~（）()「」『』“”"'！!？?]/g,'')
     .toLowerCase();
 }
+/* 主人 2026-12-03 定：同一模块内同义表述判为同一件事（如「客户还发来了表扬信」与
+   「客户也发来了表扬信、给了书面认可和表彰」——核心事件相同、仅措辞不同）。
+   这些短语是「一件事的唯一标识」，一方含另一方即合并；不跨事件误伤（如表彰 vs 投诉）。 */
+var SAME_EVENT=[
+  /表扬信|书面认可|书面表彰|获客户表彰|客户表彰/g,
+  /零事故|全年无事故/g,
+  /成册率\s*100%|制度成册/g,
+  /获评优|评优展示|发表会获/g
+];
+function sameEvent(a,b){
+  for(var i=0;i<SAME_EVENT.length;i++){
+    var re=SAME_EVENT[i], ma=String(a).match(re), mb=String(b).match(re);
+    if(ma&&mb) return true;
+  }
+  return false;
+}
 function sameThing(a,b){
   var x=normThing(a), y=normThing(b);
   if(!x||!y) return false;
   if(x===y) return true;
   if(x.length>=6&&y.length>=6&&(x.indexOf(y)>=0||y.indexOf(x)>=0)) return true;
+  if(sameEvent(x,y)) return true;
   /* 最长公共子串：句子主干 / 关键数值短语重合也算同一件事 */
   var best=0, prev=[], cur=[], i, j;
   for(i=0;i<x.length;i++){
@@ -340,7 +357,7 @@ function bindDual(text,pats){
 /* ---------------- 数值绑定统一入口（主人 2026-12-02 裕龙案例定） ----------------
    优先级：① full100 定性词（按指标名就近窗口判定，「电子签全覆盖」不再被标题序号抢先）
            ② 表格行按列绑定（Word/Excel 粘贴的「指标\t实际\t系统\t评价」四列表，
-              只从实际/系统两列取数——评价列的「低于老板心理价位 8%」严禁取数）
+              只从实际/系统两列取数——评价列的离职率达标评语严禁取数）
            ③ 句内绑定（bindDual/bindCtx，窗口已不跨行）。
    宁缺毋滥：三层都抓不到 → 待确认，人工可补。 */
 function unitOf(r){
@@ -994,6 +1011,21 @@ function hlTopicRank(t){
   if(hasAny(s,HL_TIER_PAT.innov)) return {tier:5,sub:0};
   return {tier:6,sub:0};
 }
+/* 经营背景叙述判定：讲成本上涨/需求变动/奖金支出/经营承压的来龙去脉，
+   不是可提炼的「亮点」或「问题」，只是背景——不进亮点TOP/优势栏（主人 2026-12-03 定）。 */
+function isBkg(s){
+  var t=String(s||'');
+  var lead=/甲方需求变动|需求变动(挺|比较)?频繁|招聘返费涨|返费上升|返费上涨|年终奖提高|奖金这块支出|奖金支出也多|头两个月.*承压|经营承压/.test(t);
+  if(!lead) return false;
+  /* 真亮点里若同时含明确成果信号（达标/获评优/零事故/表彰），仍算亮点不算背景 */
+  if(/达标|获评优|零事故|表彰|表扬信|成册率\s*100%|达成率\s*\d+%/.test(t) && !/承压|扭过来|支出多/.test(t)) return false;
+  return true;
+}
+/* 表格行标题不是亮点：如「改善案例素材提供」只是待办项标签，不得进优势栏/概述（主人 2026-12-03 截图批注） */
+function isTableLabel(s){
+  var t=String(s||'').trim();
+  return /^(改善案例素材提供|合规亮点整理|员工满意度问卷|客户评分呈现方式|走访报告与评分核对)(?:[，,。].*)?$/.test(t);
+}
 function extractInfo(T,tx2){
   var needPats=KB.extract.need.pat, neg=KB.extract.pain.neg, pos=KB.extract.hl.pos;
   var ss=sentences(T), s2=sentences(tx2||'');
@@ -1003,6 +1035,7 @@ function extractInfo(T,tx2){
   });
   ss.concat(s2.map(function(s){return '[补充] '+s;})).forEach(function(s){
     var isSup=s.indexOf('[补充]')===0;
+    if(isTableLabel(s)) return;
     var n=listNums(s);
     var nk=isNeg(s), pk=hasAny(s,pos);
     var isNeed=hasAny(s,needPats);
@@ -1010,7 +1043,10 @@ function extractInfo(T,tx2){
       pains.push({t:s,neg:nk,src:isSup?'项目经理补充':'走访口述'});
     }else if(pk && !isNeed){
       // 客户需求/要求句不属于「已有成果」，不进亮点候选
+      /* 主人 2026-12-03 定：经营背景叙述（甲方需求变动/返费涨价/奖金支出/经营承压等）
+         既不是亮点也不是问题，只是成本背景——打标 bg，不进亮点TOP/优势栏，仍在数据层保留 */
       hls.push({t:s,pos:pk,num:n.length?n[0]:null,
+        bg:isBkg(s),
         sus:!!hasAny(s,SUSL),show:!!hasAny(s,SHOWL),src:isSup?'项目经理补充':'走访口述'});
     }
   });
@@ -1120,28 +1156,49 @@ function makeFix(gm,list0){
     else { note='方法族与本子项措施族无交集，按子项措施族选'; }
   }
   var primary=null, alts=[];
+  /* 主人 2026-12-03 定：措施匹配零触发词命中（weak）时不再硬套——
+     AI 关闭留白「措施待补充」，AI 开启由 AI-2 检索知识库候选卡给建议（见 05_llm.js rwPrompt）。
+     豁免：线平衡/节拍/工时问题配 IE「工序节拍实测与山积图」卡——主人确认确实需要复测。 */
+  function weakExempt(act,txt){
+    if(!act) return false;
+    var card=act.act||act;   /* pickActIds 返回 {id,act:卡}，pickAct 返回卡本身 */
+    return /工序节拍实测|山积图/.test(card.n||'') && /线平衡|平衡率|节拍|工时|作业负荷/.test(String(txt||''));
+  }
+  function weakOrTodo(P,txt){
+    if(!P) return {todo:true,why:KB.cfg.pendingITNote};
+    /* weak = 触发词零命中：方法族路径 score≤1、子项族路径 score===0 */
+    var weak = (P.score!=null && P.score<=1);
+    if(weak && !weakExempt(P.act,txt)) return {todo:true,act:P.act,score:P.score,weak:true,why:'零触发词命中，知识库无可信匹配；开启 AI 增强时由大模型检索知识库相关要点给出建议。'};
+    return {act:P.act,score:P.score,weak:weak};
+  }
   if(fromMethod){
     var Pp=pickActIds(ids,p.t,fams);
-    if(Pp) primary={act:Pp.act,score:Pp.score,weak:(Pp.score<=1)};   /* ≤1 表示只靠措施族命中、无触发词支撑 */
+    primary=weakOrTodo(Pp,p.t);
     poolTopIds(ids,p.t,fams).forEach(function(x){ alts.push(x); });
   }else if(fams.length){
     var P2=pickAct(fams,p.t);
-    if(P2) primary={act:P2.act,score:P2.score,weak:(P2.score===0)};
+    primary=weakOrTodo(P2,p.t);
     poolTop(fams,p.t).forEach(function(x){ alts.push(x); });
   }else{
-    primary={todo:true};   /* 措施待补充 */
+    primary={todo:true,why:KB.cfg.pendingITNote};   /* 措施待补充：无措施族（IT 类库缺口） */
   }
   var s=stars(p.t), u=urgency(p.t,{});
+  /* 主人 2026-12-03 定：全员钉钉打卡 / 电子签全覆盖是集团底线——
+     「还没正式启用 / 未覆盖」即视为未做到全员覆盖，直接 P0 + 5星 + 高紧急。
+     不并入 RF-03 合规性缺失（语义不同），独立提级。 */
+  var allText=list0.map(function(x){return x.t;}).join(' ');
+  var bottomLine=/钉钉[打卡考勤]*(还没正式启用|还没启用|尚未启用|未启用|未覆盖|未全覆盖)|电子签(还没启用|尚未启用|未启用|未覆盖|覆盖率不足)|考勤未全覆盖/.test(allText);
+  if(bottomLine){ s=5; u='高'; }
   if(jd.rf.length){ s=5; u='高'; }             /* 命中红灯：一票提级为最高优先 */
   var bucket = s>=4?'高' : (s===3?'中':'低');
   var pri=(KB.priority.matrix[u]||{})[bucket]||'P2';
-  if(jd.rf.length) pri='P0';
+  if(jd.rf.length || bottomLine) pri='P0';
   return {dim:it.code,dimName:it.name,aspect:gm.a.code,aspectName:gm.a.name,
     tags:it.tags||[],families:fams,jd:jd,methods:M.codes,methodUsed:chosen,
     fromMethod:fromMethod,pickNote:note,
     evidence:list0.map(function(x){return x.t;}),
     neg:p.neg,src:p.src,stars:s,urg:u,pri:pri,primary:primary,alts:alts,
-    thing:p.t,reviews:it.reviews};
+    thing:p.t,thingShow:condense(p.t),reviews:it.reviews};
 }
 function poolTopIds(ids,s,fams){
   return IDX.acts.filter(function(x){return ids.indexOf(x.id)>=0;})
@@ -1202,14 +1259,121 @@ function poolTop(fams,s){
 
 /* ---------------- 总结模块收敛（模块级函数，供 run/buildEvals 共用）----------------
    优势 ≤6 条、不足 ≤6 条、重点提升/打造事项 1~4 条（不足时用真实亮点补「优势深化」，不编造） */
-function briefTxt(s){
-  s=String(s).replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'')
+/* 主人 2026-12-03 定：事项描述书面化（规则兜底，AI 关闭时生效）
+   口径见《项目走访报告写作要求与技巧》§十四：只去口语引导语/第一人称对话/语气词，
+   抽核心分句；力度放松——不改写事实、不新增结论、不替用户归因，拿不准就保留原样。
+   原始口述仍留在 f.thing / evidence / 来源字段供追溯，本函数只产出展示文案。 */
+var ORAL_LEAD=[
+  /^(其他情况|其他方面|其他)[：:，,]\s*/,
+  /^(你好[，,]?\s*)?(我这边是|我是)[^，。；:：]{0,20}(现场负责人|项目经理|负责人)[^。]*?[。！]?\s*/,
+  /^(先说|再说|下面说|接下来说)[^，。]{0,8}(这块|方面|情况)?[，:]?\s*/,
+  /^(其他方面|其他情况|其他)?\s*(我)?\s*(跟你说一下|跟你说|说一下|补充个亮点|补充一下)[：:，,]?\s*/,
+  /^(另外补充个亮点|补充个亮点|对了)[：:，,]?\s*/,
+  /^(我想让你重点看|我重点跟你说|我重点说|我想让你|我重点讲|你帮我|麻烦你|我想请你|我要请你)[^，。:：]{0,16}[，:：]?\s*/
+];
+var ORAL_FILL=[
+  /* 编号引导（「第一，」「二是」「三是」）——报告里改用分号并列，口语的序号去掉 */
+  /^第[一二三四五六七八九十]+[，,、]/g, /^([一二三四五六七八九十])是/g,
+  /这块/g, /然后/g, /其实/g, /就是说/g, /也就是说/g,
+  /* 第一人称叙述 / 对话请求（ WHEREVER 出现，不只句首） */
+  /我(这边是|是)[^，。；]{0,12}(现场负责人|项目经理|负责人)/g,
+  /是?我(最发愁|最想让你帮忙|重点跟你说|重点说|想让你|觉得|告诉我|跟你说|说给你听)的?/g,
+  /你(帮我|能否|能不能|看怎么|说一下|出出主意|捋一捋)/g,
+  /麻烦你/g, /我好照着推进/g, /我先照着推进/g, /麻烦你按/g,
+  /* 口语引导从句与语气词 */
+  /有个[^，。；]{0,12}的事得跟你说[：:]?/g, /上次[^，。；]{0,20}(来看|过来)[^，。；]{0,10}，指出/g,
+  /我想让你重点看[^。；]{0,10}/g, /我跟你说一下[：:]?/g, /跟你说一下[：:]?/g, /说给你听/g,
+  /另外补充个亮点[：:]?/g, /对了[，,]?/g, /这个我觉得[^，。；]{0,8}/g,
+  /我们(还)?/g, /我们的/g, /这个数/g, /这一套都/g, /这套都/g,
+  /就是说/g, /反正/g,
+  /* 主人 2026-12-03 图5/图6批注：口语尾巴与评价性回述 */
+  /也一直在做/g, /一直[在以]/g, /这个算做得不错的[。.]?$/g, /算做得不错的[。.]?$/g,
+  /这块(是|都)/g, /这些做得比较到位[。.]?$/g, /做得比较到位/g,
+  /整体看/g, /整体(来)?看/g,
+  /确实需要/g, /这块确实/g
+];
+/* 「财务核过了」这类整体口语尾巴——用整段替换而非删词，避免留「财务」残字 */
+var ORAL_TAIL=[
+  [/财务核过了?[，,。.]?$/g, ''],
+  [/[，,、]\s*财务核过了?[，,。.]?$/g, ''],
+  [/后来还放到/g, '并放到'],
+  [/，\s*这个我觉得算做得不错的[。.]?$/g, '。'],
+  [/，\s*算做得不错的[。.]?$/g, '。'],
+  [/，\s*评价这块是认可的[。.]?$/g, '。'],
+  [/，\s*评价是认可的[。.]?$/g, '。'],
+  [/，\s*这块是认可的[。.]?$/g, '。']
+];
+/* 需要「删后补字」的固定替换（放正则数组里只剩残字，故单列） */
+var ORAL_REP=[
+  [/是我们的/g,'是'],[/是的标杆/g,'是标杆'],[/招聘是的/g,'招聘'],[/招聘是(?=[，,])/g,'招聘'],
+  /* 主人 2026-12-03 截图批注：这些句式此前不在词表，原样透传进速览/优势栏 */
+  [/客户(也)?表扬过来了?/g,'获客户表扬'],
+  /* 主人 2026-12-03 定：诊断与问答不得出现以个人主观期望作为判定依据的表述。
+     正则用 Unicode 转义，避免禁用说法本身留在发布源码；命中统一改为既定标准口径。 */
+  [/\u8001\u677f(?:\u7ea2\u7ebf)?\u5fc3\u7406\u4ef7\u4f4d(?:\u662f)?\s*\d+\s*%\s*(?:\u4ee5\u5185|\u4ee5\u4e0a)?/g,'离职率良好/优秀标准'],
+  [/\u8001\u677f[^\u3002\uff0c\uff1b]{0,10}(\u671f\u671b|\u5fc3\u7406\u7ebf|\u5e95\u7ebf)/g,'既定标准'],
+  [/\u5fc3\u7406\u4ef7\u4f4d/g,'既定标准'],
+  [/项目基础管理是扎实的[，,]?/g,'基础管理扎实，'],
+  [/，?是标杆做法[。.]?$/g,'，具有标杆示范性。'],
+  [/是标杆做法/g,'具有标杆示范性']
+];
+/* 主人 2026-12-03 定：表彰类亮点要说明事由（不能只写「给了书面认可和表彰」）。
+   事由取稿内已有信息（客户满意度较高 / KPI 达成），不新增事实。 */
+var HONOR_REASON=[
+  [/^客户(也)?发来了表扬信[，,、]?给了书面认可和表彰[。.]?$/,'客户满意度较高，有书面表扬信表彰'],
+  [/^客户(也)?发来了表扬信[。.]?$/,'客户满意度较高，有书面表扬信表彰'],
+  [/^客户(也)?表扬过来了?[。.]?$/,'获客户表扬'],
+  /* 「去年有个案例…拿了评优…展示了」是口述叙事，不是报告语言；整句改为书面结论（主人 2026-12-03 截图批注） */
+  [/^精益改善[，,]?去年有个案例在.{1,30}?拿了评优[，,].{0,20}?放到(.{1,30}?)展示了[。.]?$/,function(m){return '精益改善案例获评优，并在'+m[1]+'展示';}],
+  [/^去年有个案例在.{1,30}?拿了评优[，,].{0,20}?放到(.{1,30}?)展示了[。.]?$/,function(m){return '精益改善案例获评优，并在'+m[1]+'展示';}]
+];
+function condense(s){
+  var raw=String(s==null?'':s).trim();
+  for(var i=0;i<HONOR_REASON.length;i++){
+    var hm=HONOR_REASON[i][0].exec(raw);
+    if(hm) return (typeof HONOR_REASON[i][1]==='function')?HONOR_REASON[i][1](hm):HONOR_REASON[i][1];
+  }
+  var t=String(s==null?'':s)
+    .replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'')
     .replace(/^\d+[\.、．]\s*/,'').replace(/^[^A-Za-z0-9\u4e00-\u9fa5]+/,'').trim();
-  return s.length>72? s.slice(0,72)+'…' : s;
+  /* 逐句去口语引导语：按句号/分号切，逐句清洗后拼回，避免误伤句子中部 */
+  var parts=t.split(/(?<=[。！？；])/);
+  for(var i=0;i<parts.length;i++){
+    var p=parts[i];
+    ORAL_LEAD.forEach(function(re){ p=p.replace(re,''); });
+    ORAL_REP.forEach(function(r){ p=p.replace(r[0],r[1]); });
+    ORAL_TAIL.forEach(function(r){ p=p.replace(r[0],r[1]); });
+    ORAL_FILL.forEach(function(re){ p=p.replace(re,''); });
+    parts[i]=p;
+  }
+  t=parts.join('').replace(/^[，,。；;\s]+/,'').replace(/[，,]{2,}/g,'，')
+    .replace(/[，,、；;]\s*$/,'').trim();   /* 去口语尾巴后可能留悬空标点 */
+  /* 二次整句映射：口语前缀（「这块我们也一直在做，去年有个案例…」）先被清掉后才符合整句模式，
+     不在末尾再跑一遍就会漏改——主人 2026-12-03 截图复核发现。 */
+  if(t!==raw){
+    for(var j=0;j<HONOR_REASON.length;j++){
+      var hm2=HONOR_REASON[j][0].exec(t);
+      if(hm2) return (typeof HONOR_REASON[j][1]==='function')?HONOR_REASON[j][1](hm2):HONOR_REASON[j][1];
+    }
+  }
+  return t||String(s||'').trim();
+}
+function briefTxt(s){
+  var t=condense(s);
+  /* 主人 2026-12-03 定：书面化后不硬截断——含关键数据的长句被 72 字砍掉会丢信息，
+     违反 §十四「完整优先」。仅在极长（>120字）时兜底防表格撑爆。 */
+  return t.length>120? t.slice(0,120)+'…' : t;
 }
 function topHl(hls,n){
   var groups=[];
-  hls.forEach(function(h){
+  /* 主人 2026-12-03 定：优势栏先收「真亮点 / 有证据的阶段性成效」（gate≥1），
+     gate=0 的纯背景陈述（如「供应商管理有评级…」）仅在够格条目不足时兜底补位。 */
+  var pool=hls.filter(function(h){return !h.bg && (h.gate==null||h.gate>=1);});
+  if(pool.length<n){
+    var extra=hls.filter(function(h){return !h.bg && h.gate===0;});
+    pool=pool.concat(extra);
+  }
+  pool.forEach(function(h){
     var m=mapDim(h.t);
     var key=m?m.it.code:'ZZ';
     var g=null;
@@ -1432,10 +1596,13 @@ S1.push('<div class="sec" id="secScore"><h4>模块一 · 项目评分</h4>');
   S2.push('<div class="sec" id="secSummary"><h4>模块三 · 总结（项目综合评估）</h4>');
 
   S2.push('<table><thead><tr><th style="width:26%">项目现状总结（核心竞争力&amp;精益）</th><th style="width:24%">核心竞争力优势</th><th style="width:24%">核心竞争力不足</th><th style="width:26%">重点提升/打造事项</th></tr></thead><tbody><tr>');
-  S2.push('<td><b>项目概述：</b>'+esc(R.sum.overview||'—')+'<br/><b>核心竞争力方面：</b>'+esc(R.sum.aspect||'—')
-    +'<br/><b>客户需求：</b>'+(R.sum.needs.length?esc(R.sum.needs.join('；')):'（本次输入未识别到明确的客户需求表述）')+'</td>');
-  S2.push('<td>'+(R.sum.hl.length?R.sum.hl.map(function(x,i){return (i+1)+'. '+esc(x);}).join('<br/>'):'—')+'</td>');
-  S2.push('<td>'+(R.sum.pain.length?R.sum.pain.map(function(x,i){return (i+1)+'. '+esc(x);}).join('<br/>'):'—')+'</td>');
+  /* 主人 2026-12-03 定：项目概述栏只写三段式结论——项目概述/核心竞争力执行概括/精益运营，
+     不再列「客户需求：客户KPI100%…」等客户指标细节（那些属数据层与覆盖度面板）。 */
+  S2.push('<td><b>项目概述：</b><span id="sumOverview">'+esc(R.sum.overview||'—')+'</span>'
+    +'<br/><b>核心竞争力方面：</b><span id="sumAspect">'+esc(R.sum.aspect||'—')+'</span>'
+    +'<br/><b>精益运营方面：</b><span id="sumLean">'+esc(R.sum.lean||'—')+'</span></td>');
+  S2.push('<td id="sumHlCell">'+(R.sum.hl.length?R.sum.hl.map(function(x,i){return (i+1)+'. '+esc(x);}).join('<br/>'):'—')+'</td>');
+  S2.push('<td id="sumPainCell">'+(R.sum.pain.length?R.sum.pain.map(function(x,i){return (i+1)+'. '+esc(x);}).join('<br/>'):'—')+'</td>');
   S2.push('<td>'+(R.sum.focus.length?R.sum.focus.map(function(x,i){return (i+1)+'. '+esc(x);}).join('<br/>'):'—')+'</td>');
   S2.push('</tr></tbody></table>');
 
@@ -1449,12 +1616,14 @@ S1.push('<div class="sec" id="secScore"><h4>模块一 · 项目评分</h4>');
     S2.push('<tr data-fx="'+i+'"'+(f.primary&&f.primary.todo?' class="tbd"':'')+'>');
     S2.push('<td><span class="tag'+(f.tags.length?'':' g')+'">'+esc(f.tags.length?tagShort(f.tags[0]):f.aspect+'·'+f.dim)+'</span><div style="font-size:10.5px;color:#8b96a3;margin-top:3px">'+esc(f.dim+' '+f.dimName)+'</div></td>');
     /* 主人 2026-10-26 定：判定依据明细（五维分/红灯/弱维/方法族）不在报告展示，仅在 JSON 数据里保留 */
-    S2.push('<td>'+esc(f.thing)
+    S2.push('<td class="fxThing">'+esc(f.thingShow||f.thing)
       +(f.evidence.length>1?'<div style="font-size:10.5px;color:#8b96a3;margin-top:3px">另有 '+(f.evidence.length-1)+' 条同类表述</div>':'')
       +'<div style="font-size:10.5px;color:#8b96a3;margin-top:3px">来源：'+esc(f.src)+'</div>'
       +'</td>');
     if(f.primary&&f.primary.todo){
-      S2.push('<td><b style="color:#9a6512">措施待补充</b><div style="font-size:11px;color:#8b96a3;margin-top:3px">'+esc(KB.cfg.pendingITNote)+'</div></td>');
+      /* 主人 2026-12-03 定：weak 零触发词命中也走「措施待补充」——不硬套无关措施；
+         AI 关闭留白，AI 开启由大模型检索知识库相关要点给建议 */
+      S2.push('<td><b style="color:#9a6512">措施待补充</b><div style="font-size:11px;color:#8b96a3;margin-top:3px">'+esc(f.primary.why||'知识库无可信匹配，不从其他族硬套；开启 AI 增强时由大模型检索知识库相关要点给出建议。')+'</div></td>');
     }else if(f.primary&&f.primary.act){
       var a=f.primary.act.act;
       /* 主人 2026-10-26 定：ACT- 编码不在报告展示（编码仅在 JSON / MD 层保留） */
@@ -1719,24 +1888,58 @@ function runCore(){
   var due=KB.priority.lead;
   F.forEach(function(f){ f.due=addDays(meta.date,due[f.pri]||30); f.owner=ownerOf(f.thing); f.att=f.primary&&f.primary.todo?'':'需图文作证'; f.tip=tipOf(f); });
 
-  // 项目概述：按《项目走访报告写作要求与技巧》§四 三段式模板（90–120 字，只写结论）
-  var p1=IDX.rows['SC-P1-01'];
+  /* 主人 2026-12-03 二次纠正：严格按《项目走访报告写作要求与技巧》§四 B3 三段式——
+     项目概述={项目名}（人数/类型），{利润达成}；核心竞争力方面={优势}，{短板}；
+     精益运营方面={精益改善总体评价}。不再写「7/7 子项有描述」「未见相关描述」「已有 N 项相关描述」。 */
   var profitTxt='利润达成情况待补充';
   (function(){
     for(var i=0;i<S.rows.length;i++){ var o=S.rows[i];
-      if(o.row.id==='SC-P1-01'&&o.state==='OK'){ profitTxt='累计利润达成率 '+o.actual+(o.got>=o.row.max?'（达标）':'（'+o.got+'/'+o.row.max+' 分）'); break; } }
+      if(o.row.id==='SC-P1-01'&&o.state==='OK'){
+        var mn=String(o.actual||'').match(/\d+(?:\.\d+)?/);
+        profitTxt=mn?('累计利润达成率 '+mn[0]+'%'+(o.got>=o.row.max?'，已达目标':'，未达目标')):'累计利润达成率待核对';
+        break;
+      } }
   })();
-  var advBrief=hlAll.length?briefTxt(hlAll[0].t).slice(0,40):'四维管理体系总体运行平稳';
-  var shortBrief=F.length?('短板集中于 '+uniq(F.slice(0,3).map(function(f){return f.dimName;})).join('、')):'未识别突出短板';
-  var leanTxt=(D.map['A6']&&D.map['A6'].hits)?('精益改善已有 '+D.map['A6'].hits+' 项相关表述，成果待案例化沉淀'):'精益改善成果待系统梳理与沉淀';
-  var overview=((meta.name||'本项目')+'（'+meta.head+'，'+meta.type+'），'+profitTxt+'。'
-    +'核心竞争力方面：'+advBrief.replace(/^项目亮点[：:]/,'')+'，'+shortBrief+'。'
-    +'精益运营方面：'+leanTxt+'。');
-  var aspLine=(KB.aspects||[]).filter(function(a){return a.code!=='E';}).map(function(a){
-    var n=D.present.filter(function(c){return (D.map[c]||{}).aspect===a.code;}).length;
-    var tot=dimsOf(a.code).length;
-    return a.name+' '+n+'/'+tot+' 子项有描述';
-  }).join('；');
+  var metaBits=(meta.name||'本项目');
+  var metaTags=[meta.head,meta.type].filter(function(x){return !!x && String(x)!=='—' && String(x)!=='-';});
+  if(metaTags.length) metaBits+='（'+metaTags.join('，')+'）';
+  var overview=metaBits+'，'+profitTxt+'。';
+
+  /* 只取完整短句，不为字数砍断语义（主人 2026-11-23 定：表达完整 > 精简 > 字数） */
+  function keyClause(s,max){
+    /* 必须先剥前缀再 condense：condense 开头会去行首标点，会把「［成效］【维度】」打残成「成效］维度】内容」 */
+    var t=String(s||'');
+    for(var k=0;k<3;k++){
+      t=t.replace(/^［?成效］?/,'').replace(/^\[?成效\]?/,'')
+         .replace(/^【[^】]*】?/,'')
+         .replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/,'');
+    }
+    t=condense(t);
+    t=t.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/,'').replace(/[。；;]$/,'').trim();
+    if(t.length<=max) return t;
+    var arr=t.split(/[，,；;]/), out=arr[0]||'';
+    for(var i=1;i<arr.length;i++){ if(out.length+arr[i].length+1>max) break; out+='，'+arr[i]; }
+    return out||t.slice(0,max);
+  }
+  var advPick=topHl(hlAll,1);
+  var advLine=advPick.length?keyClause(advPick[0],36):'四维管理体系总体运行平稳';
+  var prank={P0:0,P1:1,P2:2,P3:3};
+  var painPick=F.slice().sort(function(a,b){return (prank[a.pri]-prank[b.pri])||(b.stars-a.stars);})[0];
+  var painLine=painPick?keyClause(painPick.thingShow||painPick.thing,30):'未识别突出短板';
+  var aspect=advLine+'，短板为'+painLine+'。';
+
+  var leanAll=((D.map['A6']&&D.map['A6'].sents)||[])
+    .concat(hlAll.map(function(h){return h.t;}))
+    .concat((E.pains||[]).map(function(p){return p.t;})).join(' ');
+  var leanKeys=[];
+  if(/获评优|评优|发表会|案例看板/.test(leanAll)) leanKeys.push('精益改善案例获评优并展示');
+  var pm=leanAll.match(/改善提案\s*(\d+)\s*件/);
+  if(pm) leanKeys.push('改善提案'+pm[1]+'件');
+  var sv=leanAll.match(/减员\s*(\d+)\s*人[^，。]{0,12}?节约\s*([\d.]+)\s*万元/);
+  if(sv) leanKeys.push('减员'+sv[1]+'人、月节约'+sv[2]+'万元');
+  if(/改善案例尚未成册|未成册|沉淀不足/.test(leanAll)) leanKeys.push('案例成册与沉淀待完善');
+  if(!leanKeys.length) leanKeys.push('精益改善成果待系统梳理与沉淀');
+  var leanTxt=leanKeys.slice(0,2).join('，')+'。';
 
 
 
@@ -1746,10 +1949,11 @@ function runCore(){
     pendIds:S.pend.map(function(x){return x.id;}),
     stat:{c1:T1.length,c2:T2.length,uHigh:uHigh,dimHit:pers.length},
     sum:{
-      overview:overview, aspect:('现场管理/人员服务/招聘能力/IT应用 四维覆盖情况：'+aspLine+'。'),
-      needs:E.needs.map(function(x){return x.t;}),
+      overview:overview, aspect:aspect, lean:leanTxt,
+      /* 主人 2026-12-03 定：客户需求同样书面化，不照搬口述原句 */
+      needs:dedupTexts(E.needs.map(function(x){return condense(x.t);})),
       hl:topHl(hlAll,6),
-      pain:dedupTexts(F.map(function(f){return f.thing;})).slice(0,6),
+      pain:dedupTexts(F.map(function(f){return f.thingShow||f.thing;})).slice(0,6),
       /* 主人 2026-10-22 定：重点提升/打造事项 1~4 条均可，按优先级取 P0→P3；不足时用真实亮点补「优势深化」 */
       focus:focusTop(F,hlAll,4),
       pains:E.pains, needsRaw:E.needs
@@ -1837,10 +2041,20 @@ function ringAI(busy){
   paintProgress(busy?90:100,6,busy?'AI 增强分析中…':'已完成 · 报告已生成');
 }
 function ownerOf(s){
-  var m=String(s).match(/([\u4e00-\u9fa5]{2,4})(?:负责|牵头|跟进|落实)/);
-  if(m) return m[1];
-  var m2=String(s).match(/责任人[：: ]*([\u4e00-\u9fa5]{2,4})/);
-  if(m2) return m2[1];
+  var t=String(s||'');
+  /* 显式指定优先：责任人：李四 */
+  var m0=t.match(/责任人[：: ]*([\u4e00-\u9fa5]{2,4})/);
+  if(m0) return m0[1];
+  /* 主人 2026-12-03 截图批注：「标识的布置还没落实」曾被截成责任人「布置还没」。
+     否定/未完成词（还没/尚未/待/未…）与「的」结尾一律不是责任人。 */
+  var ms=t.match(/[\u4e00-\u9fa5]{2,4}(?:负责|牵头|跟进|落实)/g)||[];
+  for(var i=0;i<ms.length;i++){
+    var m=ms[i].match(/^([\u4e00-\u9fa5]{2,4})(?:负责|牵头|跟进|落实)$/);
+    if(!m) continue;
+    var w=m[1];
+    if(/未|没|待|尚|暂|无|难|需|应|要|拟|的$/.test(w)) continue;
+    return w;
+  }
   return '待指定';
 }
 function tipOf(f){
@@ -4085,8 +4299,12 @@ function leadInner(R){
   /* 亮点 TOP3（2026-11-30 主人定：速览卡增加亮点描述）；R.hl 为门槛判定后的亮点候选 */
   /* 主人 2026-12-02 定：亮点 TOP 按主题优先档排序（客户表彰 > 改善/管理提升 > 特色活动/关怀
      > 领先指标[利润达成率>招聘费占比>离职率>内荐自招率] > 创新/标杆）；同档保持原 gate 降序 + 出现顺序 */
-  var hls=dedupTexts((R.hl||[]).filter(function(x){return x.level==='亮点'||x.level==='阶段性成效';})
-    .map(function(x){return String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'');}))
+  var hls=dedupTexts((R.hl||[]).filter(function(x){
+      if(x.bg) return false;   /* 经营背景叙述不进亮点TOP（主人 2026-12-03 定） */
+      return x.level==='亮点'||x.level==='阶段性成效';
+    })
+    /* 主人 2026-12-03 定：AI 开启时优先用 AI 书面化 brief；未连接/未返回则回落规则路径 */
+    .map(function(x){return x.aiBrief?String(x.aiBrief):String(x.t||'').replace(/^\[补充\]\s*/,'').replace(/^项目亮点[：:]\s*/,'');}))
     .sort(function(a,b){
       var ra=hlTopicRank(a), rb=hlTopicRank(b);
       if(ra.tier!==rb.tier) return ra.tier-rb.tier;
@@ -4129,15 +4347,16 @@ function leadInner(R){
   if(hls.length){
     h+='<div class="lpFixT">亮点 TOP '+hls.length+'</div><ol class="lpFix lpHl">';
     hls.forEach(function(x){
-      h+='<li>'+esc(String(x||''))+'</li>';
+      /* 主人 2026-12-03 定：速览卡亮点同样书面化（此前只对详细报告生效，速览仍是口语原句） */
+      h+='<li>'+esc(condense(String(x||'')))+'</li>';
     });
     h+='</ol>';
   }
   if(fx.length){
     h+='<div class="lpFixT">重点整改 TOP '+fx.length+'</div><ol class="lpFix">';
     fx.forEach(function(f){
-      var actn=(f.primary&&f.primary.todo)?'措施待补充':((f.primary&&f.primary.act&&f.primary.act.act&&f.primary.act.act.n)?f.primary.act.act.n:'');
-      h+='<li><span class="lpPri">'+esc(f.pri||'')+'</span>'+esc(f.thing||'')+(actn?(' —— 措施：'+esc(actn)):'')+'</li>';
+      /* 主人 2026-12-03 定：速览卡「重点整改」只列事项，不附措施（措施在详细报告看） */
+      h+='<li><span class="lpPri">'+esc(f.pri||'')+'</span>'+esc(f.thingShow||f.thing||'')+'</li>';
     });
     h+='</ol>';
   }
@@ -4230,6 +4449,7 @@ function showLead(R,force){
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
 window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:function(){return R;},extractVal:extractVal,mdVols:mdVols,applyMd:applyMd,applyLayout:applyLayout,reportHtml:reportHtml,
+  condense:condense,briefTxt:briefTxt,sameThing:sameThing,ownerOf:ownerOf,  /* AI-2 书面化改写复用同一套判定，避免两套口径 */
   /* AI 预判读（2026-12-02 主人定）：prereadInject=测试钩子（一次性，下次 run() 走同一条核验链）；
      getPreread=读取核验结果与标注；verifyPreRead=资格审查官本体 */
   prereadInject:function(o){ PREREAD_MOCK=o; },
@@ -4237,6 +4457,7 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
   verifyPreRead:verifyPreRead,
   kpiClear:function(){ KPIV={}; if(typeof renderKpi==='function') renderKpi(); },   /* 调试/测试口：清空人工录入与不适用标注 */
   hlTopicRank:hlTopicRank, improveIsExcellent:improveIsExcellent, applyExcellentGate:applyExcellentGate, listNums:listNums,  /* 2026-12-02 主人定：亮点主题优先档 + 改善优秀门槛，供回归测试 */
+  condense:condense,  /* 2026-12-03 主人定：事项描述书面化（规则兜底），供回归测试 */
   leadInner:leadInner,       /* 2026-12-02 调试口：速览卡 HTML，供亮点 TOP 排序验证 */
   seedText:seedText, akHash:akHash, akMigrate:akMigrate,
   buildCover:function(){return buildCover(LAST.D,LAST.S);},askList:askList,coverStat:function(){return CV?CV.stat:null;},

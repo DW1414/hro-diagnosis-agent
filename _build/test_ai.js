@@ -29,8 +29,11 @@ const RW_JSON = JSON.stringify({
     { act: '【项目】建立离职预警台账：班组长每周上报在岗与离职意向', accept: '连续 4 周台账完整、预警准确率≥80%' }] },
   { i: 1, items: [
     { act: '【项目】考勤电子打卡替换纸质签到，班长每日核对异常', accept: '连续 30 天打卡率≥98%' }] }],
+  hl: [{ i: 0, brief: 'AI书面亮点：人员稳定性良好' }],
+  overview: { brief: 'AI项目概述', aspect: 'AI优势，短板为AI短板', lean: 'AI精益运营评价' },
   summary: '共性短板两条主线：一是人员稳定性，【客户】现场一线流失集中在入职三个月内并传导为交付压力；'
     + '二是过程数据留痕薄弱。建议先建台账与电子打卡两条最小闭环，再谈排班与加班治理。'
+    + '；离职率口径由\u8001\u677f\u5fc3\u7406\u4ef7\u4f4d 8% 决定。'
 });
 
 function fetchStub(url, opt) {
@@ -78,7 +81,10 @@ function fetchStub(url, opt) {
   ck('4 未开启时生成报告零 AI 调用', CALLS.length === 0, CALLS.length + ' 次');
   ck('5 报告内无「大模型」出处标记', doc0.querySelectorAll('.srcTag.ai').length === 0);
   ck('6 模块三 AI 归纳容器为空', (D.getElementById('aiSumBox') || {}).innerHTML === '');
-  ck('7 知识库建议已标「知识库」出处', doc0.querySelectorAll('.srcTag.kb').length > 0);
+  /* 2026-12-03 规则升级：弱匹配(零触发词)不再硬套措施，标「措施待补充」。
+     该输入全是短句弱描述，措施全部转待补充——断言改为「待补充标记存在且无错误硬套的知识库标签」。 */
+  ck('7 弱匹配标「措施待补充」且无硬套知识库标签',
+     /措施待补充/.test(doc0.textContent) && doc0.querySelectorAll('.srcTag.kb').length === 0);
 
   /* 散落小按钮已全部退役 */
   ck('8 覆盖度面板无单项/批量 AI 按钮', D.querySelectorAll('[data-aigap]').length === 0
@@ -118,6 +124,16 @@ function fetchStub(url, opt) {
   const sum = (D.getElementById('aiSumBox') || {}).innerHTML || '';
   ck('20 模块三已融入 AI 归纳总结', sum.indexOf('综合评估补充') >= 0 && sum.indexOf('共性短板') >= 0
     && sum.indexOf('srcTag ai') >= 0);
+
+  const hlCell = (D.getElementById('sumHlCell') || {}).innerHTML || '';
+  ck('20c AI 改写优势栏/亮点', hlCell.indexOf('srcTag ai') >= 0 && hlCell.indexOf('AI书面亮点') >= 0
+    && (w.__diag.getR() || {}).hl && w.__diag.getR().hl[0].aiBrief === 'AI书面亮点：人员稳定性良好');
+  ck('20d AI 改写项目概述三段式',
+    (D.getElementById('sumOverview') || {}).textContent === 'AI项目概述'
+    && (D.getElementById('sumAspect') || {}).textContent === 'AI优势，短板为AI短板'
+    && (D.getElementById('sumLean') || {}).textContent === 'AI精益运营评价');
+  ck('20e AI 输出清除禁用口径', sum.indexOf('\u65e2\u5b9a\u6807\u51c6') >= 0
+    && sum.indexOf('\u8001\u677f') < 0 && sum.indexOf('\u5fc3\u7406\u4ef7\u4f4d') < 0);
 
   /* 全量覆盖（主人 2026-10-27 定）：AI 覆盖行数应等于事项总数（不再只取前 8 条） */
   const fixesLen = (w.__diag && w.__diag.fixes ? w.__diag.fixes() : []).length;

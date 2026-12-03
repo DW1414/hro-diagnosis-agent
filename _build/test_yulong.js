@@ -85,6 +85,10 @@ setTimeout(() => {
         /* 模块三概述不再引用原始表格行（tab 原文） */
         const ov = R.sum.overview || '';
         ok(ov.indexOf('\t') < 0 && ov.indexOf('改善案例素材提供') < 0, 'B13 项目概述不含原始表格行/序号', ov.slice(0, 50));
+        const asp = R.sum.aspect || '', lean = R.sum.lean || '';
+        ok(/，短板为/.test(asp) && !/未见相关描述|子项有描述/.test(asp), 'B15 核心竞争力按「优势+短板」写，不写覆盖度', asp.slice(0, 60));
+        ok(!/已有\s*\d+\s*项相关描述/.test(lean), 'B16 精益运营写总体评价，不写计数', lean.slice(0, 60));
+        ok(!/改善案例素材提供/.test((R.sum.hl || []).join(' ')), 'B17 表格行标题不进优势栏', (R.sum.hl || []).slice(0, 2).join(' | '));
         const total1 = R.total;
         ok(total1 >= 55 && total1 <= 80, 'B14 总分落在修复后合理区间（真缺数据项仍按待确认不赋分）', 'total=' + total1);
 
