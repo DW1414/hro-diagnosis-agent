@@ -1,172 +1,254 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>语音自检 · 诊断智能体</title>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>语音自检 · 三轮连测</title>
 <style>
-  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f5f7fa;color:#1b2430;padding:24px 16px}
-  .wrap{max-width:660px;margin:0 auto}
-  h1{font-size:20px;margin:0 0 4px}
-  .sub{font-size:12.5px;color:#7a8798;margin-bottom:16px;line-height:1.7}
-  .card{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(15,30,50,.05)}
-  .row{display:flex;justify-content:space-between;align-items:flex-start;padding:8px 0;border-bottom:1px dashed #eef1f5;font-size:13px;gap:12px}
+  :root{--bg:#070d14;--card:#0d1826;--line:rgba(232,197,132,.22);--gold:#e8c584;--text:#dbe5f2;--dim:#8595a8;--ok:#7fe3a0;--warn:#f0c86a;--bad:#ff8fa3}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:18px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:19px;margin:6px 0 6px;color:var(--gold);font-weight:600}
+  .sub{font-size:12.5px;color:var(--dim);line-height:1.8;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
   .row:last-child{border-bottom:0}
-  .k{color:#5a6a7d;flex:0 0 auto}
-  .v{font-weight:600;text-align:right;word-break:break-all;max-width:65%}
-  .ok{color:#0f9d58}.bad{color:#d93025}.warn{color:#e37400}
-  .alert{border-radius:10px;padding:11px 13px;font-size:12.5px;line-height:1.75;margin-bottom:12px}
-  .alert.red{background:#fdecea;color:#a50e0e}
-  .alert.green{background:#e8f5e9;color:#1b7a34}
-  .btns{display:flex;gap:9px;flex-wrap:wrap}
-  button{padding:10px 18px;border:0;border-radius:11px;background:#2f6fed;color:#fff;font-size:13.5px;cursor:pointer;font-weight:600}
-  button.gh{background:#eef1f6;color:#33465e}
-  button:hover{filter:brightness(1.05)}
-  button:disabled{background:#b9c3cf;cursor:not-allowed}
-  #log{font-size:12.5px;line-height:1.8;color:#3b4a5c;white-space:pre-wrap;margin-top:10px}
-  .live{margin-top:10px;font-size:13px;color:#2f6fed;min-height:18px}
-  .tip{font-size:12px;color:#8a95a5;line-height:1.75;margin-top:12px}
-  .ua{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#6b7686;line-height:1.6;margin-top:6px;word-break:break-all}
+  .k{color:var(--dim);flex:none}
+  .v{text-align:right;word-break:break-all}
+  .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+  .ua{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#5f6f82;line-height:1.6;margin:-6px 0 14px;word-break:break-all}
+  .alert{border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.7;margin-bottom:12px;display:none}
+  .alert.red{background:rgba(255,143,163,.1);border:1px solid rgba(255,143,163,.34);color:#ffc2ce}
+  .alert.green{background:rgba(127,227,160,.08);border:1px solid rgba(127,227,160,.3);color:#b7f2cd}
+  .btns{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:10px}
+  button{font:inherit;font-size:13px;padding:9px 16px;border-radius:10px;border:1px solid rgba(232,197,132,.45);
+    background:rgba(232,197,132,.14);color:#f6e2b8;cursor:pointer}
+  button:disabled{opacity:.5}
+  button.gh{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#c8d6e8}
+  .live{min-height:22px;font-size:13px;color:var(--ok);margin:4px 0 8px}
+  #log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.85;color:#a9b8ca;
+    background:rgba(0,0,0,.28);border-radius:9px;padding:10px 12px;min-height:60px;white-space:pre-wrap;word-break:break-all}
+  .verdict{border-radius:12px;padding:13px 16px;font-size:13.5px;line-height:1.8;margin-bottom:14px;display:none}
+  .verdict.good{display:block;background:rgba(127,227,160,.1);border:1px solid rgba(127,227,160,.4);color:#b7f2cd}
+  .verdict.warn{display:block;background:rgba(240,200,106,.1);border:1px solid rgba(240,200,106,.4);color:#f7e0a8}
+  .verdict.bad{display:block;background:rgba(255,143,163,.1);border:1px solid rgba(255,143,163,.4);color:#ffc2ce}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  th,td{text-align:left;padding:6px 7px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top}
+  th{color:var(--gold);font-weight:600;font-size:11.5px}
+  .pill{display:inline-block;padding:0 6px;border-radius:8px;font-size:10.5px;white-space:nowrap}
+  .pill.y{background:rgba(127,227,160,.14);color:var(--ok)}
+  .pill.m{background:rgba(240,200,106,.14);color:var(--warn)}
+  .pill.n{background:rgba(255,143,163,.14);color:var(--bad)}
+  .tip{font-size:12px;color:var(--dim);line-height:1.8;margin-top:10px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>语音自检</h1>
-  <div class="sub">请在你平时打开智能体的那个浏览器里打开本页——尤其是出问题的 iOS 夸克 / 安卓 QQ 浏览器。结果可一键复制发回，用来定位语音为什么用不了。</div>
+  <h1>语音自检 · 三轮连测</h1>
+  <div class="sub">在你要排查的那个浏览器里打开本页（iOS Safari / 夸克 / QQ / UC / 安卓自带 / 鸿蒙 / 电脑 Edge）。点一次按钮连跑三轮，一次判定"能用 / 只能用一次 / 完全不可用"。结果可一键复制发回。</div>
 
-  <div class="alert red" id="protoAlert" style="display:none"></div>
-  <div class="alert green" id="srAlert" style="display:none"></div>
+  <div class="alert red" id="protoAlert"></div>
+  <div class="alert green" id="srAlert"></div>
 
-  <div class="card" id="env">
+  <div class="card">
+    <div class="row"><span class="k">系统平台（含版本）</span><span class="v" id="os">—</span></div>
     <div class="row"><span class="k">浏览器容器</span><span class="v" id="app">—</span></div>
-    <div class="row"><span class="k">系统平台</span><span class="v" id="os">—</span></div>
-    <div class="row"><span class="k">页面地址协议</span><span class="v" id="proto">—</span></div>
+    <div class="row"><span class="k">页面协议</span><span class="v" id="proto">—</span></div>
     <div class="row"><span class="k">安全上下文</span><span class="v" id="secure">—</span></div>
     <div class="row"><span class="k">语音 API（SpeechRecognition）</span><span class="v" id="sr">—</span></div>
     <div class="row"><span class="k">麦克风权限</span><span class="v" id="perm">—</span></div>
   </div>
   <div class="ua" id="uaFull"></div>
 
+  <div class="verdict" id="verdict"></div>
+
   <div class="card">
     <div class="btns">
-      <button id="go">开始识别测试（说 3 秒）</button>
+      <button id="go">开始三轮连测（每轮说一句）</button>
       <button id="copy" class="gh">复制诊断报告</button>
     </div>
     <div class="live" id="live"></div>
-    <div id="log"></div>
+    <div id="log">点上方按钮开始。每轮会有 3.5 秒录音窗口，请说一句话。</div>
     <div class="tip">
-      结果解读：<br/>
-      · <b>语音 API 不支持</b> → 点文本框用键盘麦克风说话（最快）；智能体点金色按钮会自动定位文本框。<br/>
-      · <b>当前是 file:// 本地文件</b> → 多数手机浏览器在本地文件下不开放麦克风与语音识别。请把本页和智能体都用<b>线上 https 地址</b>打开再测。<br/>
-      · <b>network</b> → 接口有、但云识别服务连不上（Chrome 走 Google、Edge 走微软，国内网络常见）。<br/>
-      · <b>not-allowed / 权限已拒绝</b> → 点地址栏左侧图标放开麦克风；iOS 到「设置 → 浏览器 → 麦克风」检查。<br/>
-      · <b>service-not-allowed</b> → 容器没开放原生语音服务（夸克/QQ 常见）；用键盘麦克风说话最快，或换 Safari。
+      怎么看结果：<br/>
+      · <b>3/3 都出字</b> → 实时语音可用，放心用。<br/>
+      · <b>只有第 1 轮出字</b> → 命中 iOS 27 系统 bug（WebKit 326069），网页层无解；用键盘麦克风或 AI 录音转写。<br/>
+      · <b>0/3 且报 network</b> → 连不上浏览器语音云（Chrome 走 Google，国内多不通）；换 Edge / Safari。<br/>
+      · <b>0/3 且服务被拒</b> → 容器没开放语音服务（夸克 / QQ / UC 常见）；用键盘麦克风最快。
     </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;font-weight:600;color:var(--gold);margin-bottom:8px">各平台实时语音能力（实测汇总）</div>
+    <table>
+      <thead><tr><th style="width:44%">环境</th><th style="width:28%">实时语音</th><th style="width:28%">建议</th></tr></thead>
+      <tbody>
+        <tr><td>iOS · Safari（含全部 iOS 浏览器）</td><td><span class="pill m">第 1 次可用</span></td><td>键盘听写 / 录音转写</td></tr>
+        <tr><td>iOS · 夸克 / QQ / UC</td><td><span class="pill n">不可用</span></td><td>键盘听写 / 录音转写</td></tr>
+        <tr><td>Android · Chrome</td><td><span class="pill n">国内不通</span></td><td>键盘听写 / 录音转写</td></tr>
+        <tr><td>Android · 自带 / 三方</td><td><span class="pill n">不可用</span></td><td>键盘听写 / 录音转写</td></tr>
+        <tr><td>HarmonyOS · ArkWeb</td><td><span class="pill m">多数支持</span></td><td>先试，失败降级</td></tr>
+        <tr><td>Windows · Edge</td><td><span class="pill y">可用</span></td><td>直接用</td></tr>
+        <tr><td>Windows · Chrome</td><td><span class="pill m">看网络</span></td><td>改用 Edge</td></tr>
+        <tr><td>macOS · Safari</td><td><span class="pill y">可用</span></td><td>直接用</td></tr>
+      </tbody>
+    </table>
   </div>
 </div>
 <script>
 (function(){
-  function set(id, txt, cls){ var e=document.getElementById(id); e.textContent=txt; if(cls) e.className='v '+cls; }
-  var ua = navigator.userAgent || '';
-  var app='系统浏览器', os='其他';
+  function $(id){ return document.getElementById(id); }
+  function set(id,txt,cls){ var e=$(id); e.textContent=txt; if(cls) e.className='v '+cls; }
+  var ua=navigator.userAgent||'';
+
+  /* ---- 系统与版本解析 ---- */
+  var os='其他';
+  var m;
+  if(/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){
+    m=ua.match(/OS (\d+)[_.](\d+)/); os='iOS / iPadOS'+(m?(' '+m[1]+'.'+m[2]):'');
+  } else if(/HarmonyOS|OpenHarmony|ArkWeb/.test(ua)){
+    m=ua.match(/HarmonyOS[\/ ]?([\d.]+)?/); os='鸿蒙 HarmonyOS'+(m&&m[1]?(' '+m[1]):'');
+  } else if(/Android/.test(ua)){
+    m=ua.match(/Android ([\d.]+)/); os='Android'+(m?(' '+m[1]):'');
+  } else if(/Windows NT 10/.test(ua)){
+    os='Windows 10 / 11';
+  } else if(/Mac OS X/.test(ua)){
+    m=ua.match(/Mac OS X (\d+)[_.](\d+)/); os='macOS'+(m?(' '+m[1]+'.'+m[2]):'');
+  }
+  var app='系统浏览器';
   if(/Quark/i.test(ua)) app='夸克浏览器';
   else if(/MQQBrowser/i.test(ua)) app='QQ 浏览器';
   else if(/MicroMessenger/i.test(ua)) app='微信内置';
   else if(/UCBrowser|UCWEB/i.test(ua)) app='UC 浏览器';
-  else if(/EdgiOS|EdgA/i.test(ua)) app='Edge';
+  else if(/EdgiOS|EdgA|Edg\//i.test(ua)) app='Edge';
+  else if(/CriOS/.test(ua)) app='Chrome（iOS）';
   else if(/Chrome/i.test(ua)&&/Mobile/i.test(ua)) app='Chrome';
-  else if(/Safari/i.test(ua)&&/Mobile/i.test(ua)) app='Safari';
-  if(/iP(hone|ad|od)/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)) os='iOS / iPadOS'+(/HarmonyOS/.test(ua)?'（UA 含鸿蒙标记）':'');
-  else if(/Android/.test(ua)) os='Android';
-  else if(/HarmonyOS/.test(ua)) os='鸿蒙 HarmonyOS';
-  else os='桌面 / 其他';
-  set('app',app); set('os',os);
-  document.getElementById('uaFull').textContent='UA：'+ua;
+  else if(/Firefox|FxiOS/i.test(ua)) app='Firefox';
+  else if(/Safari/i.test(ua)) app='Safari';
+  set('os',os); set('app',app);
+  $('uaFull').textContent='UA：'+ua;
 
   var proto=location.protocol;
   set('proto',proto,proto==='https:'?'ok':'bad');
-  set('secure',window.isSecureContext?'安全上下文 ✓':'非安全上下文 ✗',window.isSecureContext?'ok':'bad');
+  set('secure',window.isSecureContext?'是 ✓':'否 ✗',window.isSecureContext?'ok':'bad');
 
   var R=window.SpeechRecognition||window.webkitSpeechRecognition;
   set('sr',R?'支持 ✓':'不支持 ✗',R?'ok':'bad');
   if(!R){
-    document.getElementById('srAlert').style.display='none';
-    var pa=document.getElementById('protoAlert');
-    pa.style.display='block';
+    var pa=$('protoAlert'); pa.style.display='block';
     pa.innerHTML=proto==='file:'
-      ? '<b>当前用本地文件打开（file://）。</b>多数手机浏览器在本地文件下不开放麦克风与语音识别。请用线上 https 地址重新打开智能体和本页再测。'
+      ? '<b>当前用本地文件打开（file://）。</b>多数手机浏览器在本地文件下不开放麦克风与语音识别，请用线上 https 地址重测。'
       : (/iPhone|iPad|iPod|Android|HarmonyOS/i.test(ua)
-          ? '<b>当前容器没有语音识别接口。</b>点文本框用键盘麦克风说话最快（系统能力）；智能体点金色按钮会自动定位文本框。也可换 Safari。'
-          : '<b>当前浏览器没有语音识别接口。</b>桌面端请换 Chrome / Edge / Safari 打开，即可用实时转录。');
+          ? '<b>当前容器没有语音识别接口。</b>用键盘麦克风说话最快（系统能力，始终可用）。'
+          : '<b>当前浏览器没有语音识别接口。</b>桌面端请换 Chrome / Edge / Safari。');
   } else {
-    document.getElementById('protoAlert').style.display='none';
-    var sa=document.getElementById('srAlert');
-    sa.style.display='block';
-    sa.textContent='语音识别接口可用。再点「开始识别测试」确认麦克风与云识别服务是否正常。';
+    var sa=$('srAlert'); sa.style.display='block';
+    sa.textContent='语音识别接口存在。点「开始三轮连测」确认是真的能用，还是只能用一次。';
   }
 
-  var permText='无法查询（不影响使用）';
+  var permText='无法查询';
   if(navigator.permissions&&navigator.permissions.query){
     navigator.permissions.query({name:'microphone'}).then(function(p){
-      var t={granted:'已允许 ✓',denied:'已拒绝 ✗',prompt:'尚未询问'}[p.state]||p.state;
-      set('perm',t,p.state==='granted'?'ok':(p.state==='denied'?'bad':'warn'));
-      permText=t;
+      permText={granted:'已允许 ✓',denied:'已拒绝 ✗',prompt:'尚未询问'}[p.state]||p.state;
+      set('perm',permText,p.state==='granted'?'ok':(p.state==='denied'?'bad':'warn'));
     }).catch(function(){ set('perm',permText,'warn'); });
   } else set('perm',permText,'warn');
 
-  var logEl=document.getElementById('log'),logLines=[];
-  function log(s){ logLines.push(s); logEl.textContent=logLines.join('\n'); }
-  var btn=document.getElementById('go'),live=document.getElementById('live');
-  btn.addEventListener('click',function(){
-    logLines=[];logEl.textContent='';live.textContent='';
-    if(!R){ log('结论：本容器没有语音识别接口（见上方红色提示）。'); return; }
-    btn.disabled=true;
-    var rec;
-    try{ rec=new R(); }catch(e){ log('实例化失败：'+(e&&e.message||e)); btn.disabled=false; return; }
-    rec.lang='zh-CN';rec.continuous=true;rec.interimResults=true;
-    var t0=Date.now(), got=false;
-    rec.onstart=function(){ log('['+((Date.now()-t0)/1000).toFixed(1)+'s] 识别已启动，请说话'); };
-    rec.onresult=function(e){
-      var s='';
-      for(var i=e.resultIndex;i<e.results.length;i++) s+=e.results[i][0].transcript;
-      if(s) got=true;
-      live.textContent='听到：'+s;
-      if(e.results[e.results.length-1].isFinal) log('['+((Date.now()-t0)/1000).toFixed(1)+'s] 结果：'+s);
-    };
-    rec.onerror=function(e){
-      var map={network:'云识别服务连不上（国内网络常见）', 'not-allowed':'麦克风权限被拒',
-        'audio-capture':'找不到麦克风设备', 'service-not-allowed':'容器未开放原生语音服务（用输入法键盘麦克风最快）',
-        'no-speech':'没听到声音', 'aborted':'识别被中断'};
-      log('['+((Date.now()-t0)/1000).toFixed(1)+'s] 出错：'+e.error+' —— '+(map[e.error]||e.error));
-      live.textContent='';btn.disabled=false;
-      try{rec.stop();}catch(x){}
-    };
-    rec.onend=function(){ if(!got&&!logLines.length) log('识别会话结束，无结果。'); btn.disabled=false; };
-    setTimeout(function(){ try{rec.stop();}catch(x){} },12000);
-    try{ rec.start(); log('[0.0s] 已请求启动'); }
-    catch(err){ log('启动即抛错：'+(err&&err.message||err)); btn.disabled=false; }
+  /* ---- 三轮连测 ---- */
+  var logEl=$('log'), live=$('live'), lines=[];
+  function log(s){ lines.push(s); logEl.textContent=lines.join('\n'); logEl.scrollTop=logEl.scrollHeight; }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function dur(t0){ return ((Date.now()-t0)/1000).toFixed(1)+'s'; }
+
+  var rounds=[];
+  function oneRound(i){
+    return new Promise(function(resolve){
+      var rec;
+      try{ rec=new R(); }catch(e){ resolve({got:false,error:'实例化失败'}); return; }
+      rec.lang='zh-CN'; rec.continuous=true; rec.interimResults=true;
+      var got=false, started=false, err='', t0=Date.now();
+      rec.onstart=function(){ started=true; log('['+dur(t0)+'] 已启动'); };
+      rec.onspeechstart=function(){ log('['+dur(t0)+'] 检测到说话'); };
+      rec.onresult=function(e){
+        var s='';
+        for(var j=e.resultIndex;j<e.results.length;j++) s+=e.results[j][0].transcript;
+        if(s){ got=true; live.textContent='第 '+i+' 轮听到：'+s; }
+        log('['+dur(t0)+'] 结果：'+(s||'（空）'));
+      };
+      rec.onerror=function(e){ err=e.error||'?'; log('['+dur(t0)+'] 出错：'+err); };
+      rec.onend=function(){ log('['+dur(t0)+'] 会话结束'); };
+      try{ rec.start(); log('['+dur(t0)+'] 已请求启动'); }
+      catch(e){ log('启动即抛错：'+(e&&e.message||e)); resolve({got:false,error:'start 抛错'}); return; }
+      setTimeout(function(){
+        try{ rec.stop(); }catch(x){}
+        setTimeout(function(){ resolve({got:got,started:started,error:err}); },450);
+      },3500);
+    });
+  }
+
+  $('go').addEventListener('click',function(){
+    var btn=this;
+    if(!R){ log('结论：本容器没有语音识别接口，无法测试。'); return; }
+    btn.disabled=true; lines=[]; logEl.textContent=''; live.textContent=''; rounds=[];
+    var vd=$('verdict'); vd.className='verdict'; vd.innerHTML='';
+    (async function(){
+      for(var i=1;i<=3;i++){
+        log('—— 第 '+i+' 轮 ——');
+        var r=await oneRound(i);
+        rounds.push(r);
+        log('第 '+i+' 轮小结：'+(r.got?'出字':'无结果')+(r.error?(' / '+r.error):''));
+        if(r.error==='not-allowed'||r.error==='service-not-allowed'||r.error==='audio-capture'){
+          log('遇到硬性错误，后续轮次无意义，提前结束。');
+          break;
+        }
+        await sleep(900);
+      }
+      verdict();
+      btn.disabled=false;
+    })();
   });
 
-  document.getElementById('copy').addEventListener('click',function(){
+  function verdict(){
+    var ok=rounds.filter(function(r){return r.got;}).length, n=rounds.length;
+    var errs=rounds.map(function(r){return r.error;}).filter(Boolean);
+    var vd=$('verdict');
+    if(ok>=3){ vd.className='verdict good';
+      vd.innerHTML='<b>实时语音可用（3/3）</b><br>这台设备与浏览器可以正常实时转录，放心用金色按钮。'; }
+    else if(ok>=1){ vd.className='verdict warn';
+      vd.innerHTML='<b>只能用一次（'+ok+'/'+n+'）</b><br>这正是 iOS 27 的系统 bug（WebKit 326069）：第 2 次会话只开麦、不出字，刷新也没用。<br><b>可用替代：</b>点文本框用键盘麦克风说话（系统听写，始终可用），或 AI 录音转写。'; }
+    else { vd.className='verdict bad';
+      var why = errs.indexOf('service-not-allowed')>=0 ? '容器没开放语音服务（夸克 / QQ / UC 常见）'
+        : errs.indexOf('network')>=0 ? '连不上浏览器语音云（Chrome 走 Google，国内多不通）'
+        : errs.indexOf('not-allowed')>=0 ? '麦克风权限被拒'
+        : errs.length ? ('识别服务无响应（'+errs.join(' / ')+'）')
+        : '识别服务无响应（只开麦、不出字）';
+      vd.innerHTML='<b>实时语音不可用（0/'+n+'）</b><br>原因：'+why+'。<br><b>可用替代：</b>键盘麦克风说话（最快），或 AI 录音转写。'; }
+  }
+
+  $('copy').addEventListener('click',function(){
+    var rl=rounds.length?rounds.map(function(r,i){ return '第 '+(i+1)+' 轮：'+(r.got?'出字':'无结果')+(r.error?(' / '+r.error):''); }).join('\n') : '（未测试）';
     var report=[
-      '【语音自检报告】',
-      '浏览器容器：'+app,
+      '【语音自检报告·三轮连测】',
       '系统平台：'+os,
-      '协议：'+proto,
-      '安全上下文：'+(window.isSecureContext?'是':'否'),
+      '浏览器容器：'+app,
+      '协议：'+proto+'　安全上下文：'+(window.isSecureContext?'是':'否'),
       '语音 API：'+(R?'支持':'不支持'),
       '麦克风权限：'+permText,
-      '测试日志：'+(logLines.length?logLines.join(' | '):'（未测试）'),
+      '—— 三轮结果 ——',
+      rl,
+      '判定：'+($('verdict').textContent||'（未测试）'),
+      '日志：'+(lines.length?lines.join(' | '):'（未测试）'),
       'UA：'+ua
     ].join('\n');
-    var done=function(){ document.getElementById('copy').textContent='已复制'; };
-    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(report).then(done,function(){fallback(report,done);});
+    var done=function(){ $('copy').textContent='已复制'; setTimeout(function(){ $('copy').textContent='复制诊断报告'; },2200); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(report).then(done,function(){ fallback(report,done); });
     else fallback(report,done);
   });
   function fallback(txt,done){
-    var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';
-    document.body.appendChild(ta);ta.select();
-    try{document.execCommand('copy');done();}catch(e){alert(txt);}
+    var ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); done(); }catch(e){ alert(txt); }
     ta.remove();
   }
 })();

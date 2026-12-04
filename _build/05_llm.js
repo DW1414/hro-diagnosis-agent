@@ -1167,22 +1167,35 @@
       btn.textContent = '🎤 说话'; btn.style.background = ''; btn.style.color = '';
     }
     if (yzRecOn && yzRec) { yzOff(); return; }
-    /* 12 秒无任何回调 → 判定会话挂起，强制停止并引导键盘麦克风（专治 iOS Safari 死局） */
+    /* 2026-12-04 iOS 27 已知 WebKit bug（326069）：同标签页第 2 次会话只开麦、永远不出字。
+       网页层修不了 → 无结果就快速失败，切到可用路径（键盘听写最快）。桌面端多等一会儿。 */
     function yzTouch() {
       if (!yzRec) return;
       clearTimeout(yzRec._tol);
+      var ua = navigator.userAgent || '';
+      var ios = /iPhone|iPad|iPod/.test(ua);
+      var mob = /iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|ArkWeb/i.test(ua);
       yzRec._tol = setTimeout(function () {
-        if (yzRecOn) { yzOff(); yzHint(btn, '🎤 点键盘麦克风说话', 3500); }
-      }, 12000);
+        if (!yzRecOn || (yzRec && yzRec._got)) return;
+        yzOff();
+        if (mob) {
+          yzHint(btn, '🎤 点键盘麦克风说话', 4000);
+          toast(ios ? 'iPhone 上实时语音有系统限制（iOS 27 已知问题），用键盘麦克风更快'
+                    : '实时语音没响应，用键盘麦克风说话最快');
+        } else {
+          yzHint(btn, '🎤 请换 Edge / Safari', 4000);
+          toast('实时语音没响应：Chrome 走 Google 语音云，国内多不通；建议换 Edge / Safari');
+        }
+      }, ios ? 6000 : 10000);
     }
     /* 2026-12-04 主人定「英仔语音直接照搬主页面」：resultIndex 起算（不从 0，否则一句话
-       反复累加成好几句）、final 才写输入框、interim 不进框、onend 自动重启保连续。UI 不变。
-       2026-12-04 主人反馈 iOS Safari「停止后再点无法转录」：iOS 上 SR 实例 stop 后作废，
-       同一实例再 start 不响应 → 每次开始 / onend 重启都换新实例（yzBuild 每次 new SR）。 */
+       反复累加成好几句）、final 才写输入框、interim 不进框。UI 不变。
+       两条 iOS 铁律（WebKit 326069 / 331739）：实例 stop 后作废、重启会把音频源卡死
+       → 每次开始都换新实例；iOS 上静音结束不自动重启，改为提示再点。 */
     function yzBuild() {
       yzRec = new SR(); yzRec.lang = 'zh-CN'; yzRec.continuous = true; yzRec.interimResults = true;
       yzRec.onresult = function (e) {
-        yzTouch();
+        yzRec._got = true; yzTouch();
         var fin = '';
         for (var i = e.resultIndex; i < e.results.length; i++) {
           if (e.results[i].isFinal) fin += e.results[i][0].transcript;
@@ -1194,8 +1207,16 @@
       };
       yzRec.onstart = function () { yzTouch(); };
       yzRec.onend = function () {
+        if (!yzRecOn) return;
+        var ios = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+        if (ios) {
+          /* iOS：自然结束（静音）后重启必静音甚至卡死音频源 → 停在这段，提示再点 */
+          yzOff();
+          yzHint(btn, '🎤 已暂停，点此继续', 4000);
+          return;
+        }
         yzTouch();
-        if (yzRecOn) { yzBuild(); try { yzRec.start(); } catch (x) {} }   /* 静音重启：换新实例保连续 */
+        yzBuild(); try { yzRec.start(); } catch (x) {}   /* 桌面：换新实例静音重启保连续 */
       };
       yzRec.onerror = function (ev) {
         var err = (ev && ev.error) || '';

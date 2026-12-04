@@ -3995,6 +3995,8 @@ function initVoice(){
   function build(){
     rec=new SR(); rec.lang='zh-CN'; rec.continuous=true; rec.interimResults=true;
     rec.onresult=function(e){
+      /* 2026-12-04：任何识别结果都算"活着"，撤销无结果兜底（iOS 27 静音会话靠它判别） */
+      rec._got=true; clearTimeout(rec._guard);
       var fin='',itm='';
       for(var i=e.resultIndex;i<e.results.length;i++){
         var t=e.results[i][0].transcript;
@@ -4021,9 +4023,20 @@ function initVoice(){
       toast('语音识别出错：'+msg);
       stopRec();
     };
-    /* 2026-12-04 主人反馈 iOS Safari「只能用一次，停止后再点无法转录」：iOS 上 SR 实例
-       stop() 后即作废，同一实例再 start() 不响应 → 静音 onend 重启也必须换新实例 */
-    rec.onend=function(){ if(recOn){ build(); try{rec.start();}catch(x){} } else { $('live').style.display='none'; } };
+    /* 2026-12-04 两条 iOS 铁律（WebKit 官方工单）：
+       ① 326069：同标签页第 2 次会话只开麦不出字，新建实例/刷新都无效；
+       ② 331739：stop/end 后再起新实例会把音频捕获源卡死（Source is stopped）。
+       所以 iOS 上不自动重启——一段说完就停，留着结果让用户再点一次（每次都是全新实例 + 新手势）。 */
+    rec.onend=function(){
+      if(recOn){
+        if(/iPhone|iPad|iPod/.test(navigator.userAgent||'')){
+          stopRec();
+          if($('holdTip')) $('holdTip').textContent='已暂停，再点一次继续（iPhone 每次一段）';
+          return;
+        }
+        build(); try{rec.start();}catch(x){}
+      } else { $('live').style.display='none'; }
+    };
   }
   function startRec(){
     if(recOn) return;
@@ -4035,12 +4048,31 @@ function initVoice(){
       $('live').style.display='flex'; $('liveText').textContent='正在聆听…';
       ['holdBtn','holdBtnM'].forEach(function(id){var e=$(id); if(e) e.classList.add('on');});
       if($('holdTip')) $('holdTip').textContent='正在聆听…再点一次结束。';
+      /* 2026-12-04 iOS 27 已知 WebKit bug（326069）：同一标签页第 2 次会话只开麦、永远不出字
+         （start/audiostart 触发，result 永不来）。网页层修不了 → 无结果就快速失败，
+         直接切到真正可用的路径：键盘听写 / AI 录音转写，别让「聆听中」骗人干等。 */
+      if(rec._got) return;
+      var ua=navigator.userAgent||'';
+      var mob=/iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|ArkWeb/i.test(ua);
+      var iosFlg=/iPhone|iPad|iPod/.test(ua);
+      clearTimeout(rec._guard);
+      rec._guard=setTimeout(function(){
+        if(!recOn || rec._got) return;
+        stopRec();
+        micModalShow('实时语音没有响应',
+          (mob?'<b style="color:#7fe3a0">点走访口述框 → 键盘麦克风说话（最快，系统听写不受此限）</b><br/><br/>'
+              :'<b style="color:#7fe3a0">可改用 AI 录音转写，或换 Edge / Safari</b><br/><br/>')
+          + '原因：'+(iosFlg
+              ?'iPhone / iPad 上 Safari 实时语音有系统级限制（iOS 27 已知问题，Apple 尚未修复），不是本程序故障。'
+              :'当前网络连不上该浏览器的语音服务（Chrome 走 Google 语音云，国内多不通）。'),
+          mob);
+      }, iosFlg?6000:10000);
     };
     if(isIOS()){ go(); return; }
     ensureMic().then(function(ok){ if(ok) go(); });
   }
   function stopRec(){
-    recOn=false; try{ rec.stop(); }catch(e){}
+    recOn=false; if(rec) clearTimeout(rec._guard); try{ rec.stop(); }catch(e){}
     $('live').style.display='none';
     ['holdBtn','holdBtnM'].forEach(function(id){var e=$(id); if(e) e.classList.remove('on');});
     if($('holdTip')) $('holdTip').textContent=HOLDTIP;

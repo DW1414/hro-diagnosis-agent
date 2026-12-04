@@ -23,8 +23,11 @@ const HTML='file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html');
   ok(/for \(var i = e\.resultIndex; i < e\.results\.length; i\+\+\)/.test(llm),'onresult 从 e.resultIndex 起算（不从 0，治"一句话变多句"）');
   ok(!/for \(var i = 0; i < e\.results\.length; i\+\+\)/.test(llm),'不再用 i=0 全量遍历累加');
   ok(/if \(e\.results\[i\]\.isFinal\) fin \+= e\.results\[i\]\[0\]\.transcript;/.test(llm),'只有 final 才写入输入框');
-  ok(/yzRec\._tol = setTimeout\(function \(\)/.test(llm) && /\}, 12000\)/.test(llm),'12 秒无回调硬超时存在');
-  ok(/if \(yzRecOn\) \{ yzBuild\(\); try \{ yzRec\.start\(\); \} catch \(x\) \{\} \}/.test(llm),'onend 静音自动重启保连续（换新实例）');
+  ok(/yzRec\._tol = setTimeout\(function \(\)/.test(llm),'无结果快速失败计时器存在');
+  ok(/yzRec\._got = true/.test(llm),'onresult 标记「有结果」（无结果快速失败判别）');
+  ok(/已暂停，点此继续/.test(llm),'iOS 上 onend 不自动重启、提示再点（WebKit 326069/331739）');
+  ok(/yzBuild\(\); try \{ yzRec\.start\(\); \} catch \(x\) \{\}/.test(llm),'桌面端 onend 换新实例静音重启保连续');
+  ok(/ios \? 6000 : 10000/.test(llm),'无结果快速失败：iOS 6 秒 / 桌面 10 秒');
   ok(/function yzVoiceToggle/.test(built),'构建产物已含最新引擎（不是旧版本）');
 
   const ctx=await browser.newContext({viewport:{width:390,height:844},
@@ -34,7 +37,7 @@ const HTML='file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html');
     window.__fireStart=false; window.__srInst=null;
     var _st=window.setTimeout;
     window.setTimeout=function(fn,ms){
-      if(ms===12000) window.__timers.push(fn);
+      if(ms===6000||ms===10000) window.__timers.push({fn:fn,ms:ms});
       return _st.apply(this,arguments);
     };
     function SR(){ this.onerror=null;this.onend=null;this.onstart=null;this.onresult=null; window.__srInst=this; }
@@ -69,22 +72,23 @@ const HTML='file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html');
     return page;
   }
 
-  // 场景 A：onstart 都不来（最恶劣）→ 12 秒硬超时必须救命
+  // 场景 A：onstart 都不来（最恶劣）→ 无结果快速失败必须救命
   const p1=await mkPage(false);
   let r=await p1.evaluate(()=>({started:window.__srStarted,
     txt:document.getElementById('yzMic').textContent,n:window.__timers.length}));
   ok(r.started&&/聆听中/.test(r.txt),'场景A：会话挂起仍进入聆听中（"'+r.txt+'"）');
-  ok(r.n>=1,'场景A：12 秒硬超时不依赖 onstart 已挂上');
-  await p1.evaluate(()=>{var f=window.__timers[window.__timers.length-1];if(f)f();});
+  ok(r.n>=1,'场景A：无结果快速失败计时已挂上（不依赖 onstart）');
+  await p1.evaluate(()=>{var t=window.__timers[window.__timers.length-1];if(t)t.fn();});
   r=await p1.evaluate(()=>({stopped:window.__srStopped,txt:document.getElementById('yzMic').textContent}));
-  ok(r.stopped,'场景A：硬超时触发 SR.stop()（不再停不下来）');
+  ok(r.stopped,'场景A：超时触发 SR.stop()（不再停不下来）');
   ok(/键盘麦克风/.test(r.txt)&&!/聆听/.test(r.txt),'场景A：按钮复位并引导键盘麦克风（"'+r.txt+'"）');
 
-  // 场景 B：onstart 来了 → 超时重置但仍 12 秒，不叠加、不误停
+  // 场景 B：onstart 假触发（真机 iOS 27 正是如此）→ 仍按 6 秒快速失败
   const p2=await mkPage(true);
-  r=await p2.evaluate(()=>({n:window.__timers.length,stopped:window.__srStopped,
-    txt:document.getElementById('yzMic').textContent}));
-  ok(r.n>=2,'场景B：onstart 后超时重新计时（记录 '+r.n+' 次挂表，旧表已 clear）');
+  r=await p2.evaluate(()=>({n:window.__timers.length,ms:window.__timers.map(function(x){return x.ms;}),
+    stopped:window.__srStopped,txt:document.getElementById('yzMic').textContent}));
+  ok(r.n>=2,'场景B：onstart 后重新计时（记录 '+r.n+' 次挂表）');
+  ok(r.ms.every(function(m){return m===6000;}),'场景B：iOS 超时阈值 6000ms（'+r.ms.join(',')+'）');
   ok(r.stopped===false&&/聆听中/.test(r.txt),'场景B：onstart 不构成"自动停"，仍在聆听');
 
   // 场景 C：第二次点击强制停止，不依赖 onend/onerror
@@ -118,16 +122,12 @@ const HTML='file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html');
   v=await p4.evaluate(()=>document.getElementById('aidAsk').value);
   ok(v==='你好\n今天走访','场景D：resultIndex 起算，旧句不重复累加（"'+v.replace(/\n/g,'|')+'"）');
 
-  // 场景 E：onend 静音自动重启（保连续），但用户已停时不重启
+  // 场景 E：iOS 上 onend（静音自然结束）不自动重启 → 复位并提示再点（WebKit 326069/331739）
   const p5=await mkPage(false);
-  await p5.evaluate(()=>{window.__srStarted=false;window.__srInst.onend();});
-  ok(await p5.evaluate(()=>window.__srStarted),'场景E：聆听中 onend 自动重启');
-  await p5.evaluate(()=>{
-    var b=document.getElementById('yzMic');
-    b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));
-    window.__srStarted=false; window.__srInst.onend();
-  });
-  ok(await p5.evaluate(()=>!window.__srStarted),'场景E：用户已停止后 onend 不重启');
+  await p5.evaluate(()=>{window.__srCount=0;window.__srInst.onend();});
+  r=await p5.evaluate(()=>({n:window.__srCount||0,txt:document.getElementById('yzMic').textContent}));
+  ok(r.n===0,'场景E：iOS 上 onend 不自动重启（避免静音/音频源卡死）');
+  ok(/已暂停/.test(r.txt),'场景E：提示「已暂停，点此继续」（"'+r.txt+'"）');
 
   // 场景 F（iOS Safari 主诉）：停止后再次点击必须能转录 —— 旧实例作废，换新实例 start
   const p6=await mkPage(false);
