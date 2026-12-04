@@ -47,8 +47,15 @@ setTimeout(() => {
       console.log('  SKIP 未找到「显示全部」开关（重绘回显未验证）');
     }
 
-    const s3 = fire('CLR');
-    ok(sel.value === '' && s3 === '标注…', '3 选「清除标注」后回到「标注…」', 'value=' + sel.value + ' / 显示=' + s3);
+    /* 主人 2026-12-03 批注：选了「无/不适用」后点回「标注…」要能真正切回输入态，
+       原逻辑把值强行弹回 NA，导致切不回来。 */
+    const s3a = fire('');
+    ok(sel.value === '' && s3a === '标注…', '3 「无/不适用」→ 点回「标注…」能切回输入态（不再弹回 NA）', 'value=' + sel.value + ' / 显示=' + s3a);
+
+    const s3b = fire('NA');
+    ok(sel.value === 'NA', '3b 再次选「无/不适用」仍生效', 'value=' + sel.value);
+    const s3c = fire('CLR');
+    ok(sel.value === '' && s3c === '标注…', '3c 选「清除标注」后回到「标注…」', 'value=' + sel.value + ' / 显示=' + s3c);
 
     const s4 = fire('');
     ok(sel.value === '' && s4 === '标注…', '4 选占位项不会误改标注状态', 'value=' + sel.value + ' / 显示=' + s4);

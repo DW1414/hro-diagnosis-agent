@@ -407,8 +407,11 @@ function qualFull100(T,r){
     var i=T2.indexOf(pats[pi]);
     while(i>=0){
       var w=T2.slice(i+pats[pi].length,i+pats[pi].length+10);
+      /* 2026-12-03 主人批注：「未全覆盖」含「全覆盖」子串，否定必须前置，
+         否则钉钉考勤/电子签未全覆盖被误抓成满分（集团底线红线漏判） */
+      if(/未全覆盖|未覆盖/.test(w)) return {v:0,txt:'未全覆盖'};
+      if(/未上线|纸质|手工台账/.test(w)) return {v:0,txt:'未使用 / 手工台账'};
       if(/全覆盖|100%覆盖|全部覆盖/.test(w)) return {v:100,txt:'全覆盖'};
-      if(/未覆盖|未上线|纸质|手工台账/.test(w)) return {v:0,txt:'未使用 / 手工台账'};
       i=T2.indexOf(pats[pi],i+1);
     }
   }
@@ -2969,7 +2972,16 @@ function renderCover(){
          清除后回到「标注…」；不再无条件复位，避免看起来「点了没反应」 */
       if(v==='NA'){ KPIV[id]={na:true,v:'',manual:false}; this.value='NA'; toast(id+' 已标「无/不适用」，点「补充信息并入重跑」后计入 K 折算'); }
       else if(v==='CLR'){ delete KPIV[id]; this.value=''; toast(id+' 标注已清除，点「补充信息并入重跑」后生效'); }
-      else { this.value=(KPIV[id]&&KPIV[id].na)?'NA':''; return; }
+      /* 2026-12-03 主人批注：点回「标注…」必须能真正切回输入态。原逻辑在这里把值强行弹回 NA，
+         导致「无/不适用」切不回来。现改为：切回标注时清掉 na 标记，下拉固定停在「标注…」，
+         并把焦点给到旁边的实际值输入框，提示用户直接填数。 */
+      else {
+        if(KPIV[id]&&KPIV[id].na){ KPIV[id].na=false; KPIV[id].manual=false; }
+        this.value='';
+        var inp=box.querySelector('[data-cvx="'+id+'"]');
+        if(inp) inp.focus();
+        toast(id+' 已切回标注模式，请在左侧输入框填写实际值');
+      }
       if(typeof renderKpi==='function') renderKpi();
       KPIDIRTY=true;   /* 2026-11-11 主人定：不自动重跑，等手动「补充信息并入重跑」 */
     });

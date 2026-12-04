@@ -47,6 +47,15 @@ setTimeout(() => {
     const r8 = grab('员工满意度');
     ok(r8 === null || r8.v == null, 'A8 员工满意度=待确认（权重说明/目标值/离职率口径数字都不抓）', JSON.stringify(r8));
 
+    /* 主人 2026-12-03 批注：「我输入的未全覆盖，为什么出现全覆盖了？」
+       根因：/全覆盖/ 是 /未全覆盖/ 子串，肯定判断在前 → 否定句被误抓成 100 分。
+       否定必须前置，v=0 且文案保留「未全覆盖」，才能保住集团底线红线。 */
+    const NEG_T = '钉钉考勤未全覆盖，电子签未全覆盖，部分仍用纸质签到。';
+    const nAtt = w.__diag.extractVal(NEG_T, byName('钉钉考勤'));
+    ok(nAtt && nAtt.v === 0 && nAtt.txt === '未全覆盖', 'A9 钉钉考勤「未全覆盖」→ 0（不再误抓成 100）', JSON.stringify(nAtt));
+    const nSign = w.__diag.extractVal(NEG_T, byName('电子签'));
+    ok(nSign && nSign.v === 0 && nSign.txt === '未全覆盖', 'A10 电子签「未全覆盖」→ 0（不再误抓成 100）', JSON.stringify(nSign));
+
     /* ---------- Part B：全链路跑一遍，核对评分与定性 ---------- */
     $('mName').value = '裕龙案例回归基准';
     $('tx').value = T;
