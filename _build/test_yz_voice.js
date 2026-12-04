@@ -50,7 +50,7 @@ function ok(c,m){if(c){pass++;console.log('  PASS '+m);}else{fail++;console.log(
   if(st.micExists){
     // 记录 toast 变化
     await page.evaluate(()=>{ window.__toasts=[]; var d=document.createElement('div'); });
-    await page.evaluate(()=>{ document.getElementById('yzMic').click(); });
+    await page.evaluate(()=>{ document.getElementById('yzMic').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true})); });
     await page.waitForTimeout(150);
     const after=await page.evaluate(()=>{
       var ta=document.getElementById('aidAsk');

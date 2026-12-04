@@ -1180,12 +1180,21 @@
     };
     yzRec.onerror = function (ev) {
       yzRecOn = false;
-      /* 2026-12-04 主人定：输入法语音输入优先级最高，与录入页口径一致 */
-      if (ev && ev.error === 'service-not-allowed') {
+      var err = (ev && ev.error) || '';
+      /* 2026-12-04 修正：只有「容器没开放原生服务」才跳键盘麦克风；
+         权限/网络等错误要说清楚，别一律盖成"用键盘"——Safari 上这些本可修复。 */
+      if (err === 'service-not-allowed') {
         try { ta.focus(); ta.click(); } catch (e) {}
         yzHint(btn, yzMicHint());
+      } else if (err === 'not-allowed') {
+        yzHint(btn, '🎤 请允许麦克风后重试', 4000);
+        toast('麦克风权限未放开：Safari 到「设置 → 网站 → 麦克风」允许');
+      } else if (err === 'network') {
+        yzHint(btn, '🎤 网络异常，请重试', 3000);
+        toast('语音服务连不上，检查网络后重试；或点键盘麦克风');
+      } else if (err && err !== 'aborted' && err !== 'no-speech') {
+        yzHint(btn, '🎤 请重试', 2500);
       }
-      else yzHint(btn, yzMicHint());
     };
     try {
       yzRec.start(); yzRecOn = true;
@@ -1229,7 +1238,11 @@
       if (ab) ab.scrollTop = 0;
     });
     /* 英仔问答语音输入（主人 2026-11-30 定：保留文字/语音两种输入，文件上传转录入口移到录入页） */
-    b.querySelector('#yzMic').addEventListener('click', function () { yzVoiceToggle(ta, this); });
+    /* iOS Safari 要求 start() 在用户手势的同步调用栈内 → 绑 pointerdown（click 在 iOS 上可能脱离手势栈导致失败） */
+    b.querySelector('#yzMic').addEventListener('pointerdown', function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      yzVoiceToggle(ta, this);
+    });
     b.querySelector('#yzClear').addEventListener('click', function () {
       histClear(); ans.innerHTML = ''; $('yzCount').textContent = '本机已保留 0 轮对话（清除浏览器数据后对话清空）';
       toast('对话已清空');
