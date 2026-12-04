@@ -3844,15 +3844,18 @@ var MIC_ERR={
   network:'云识别服务连不上（Chrome 走 Google、Edge 走微软，国内网络常见）。可在 ✨ 面板配置云端语音接口，或换 Safari / iPad 使用。',
   'not-allowed':'麦克风权限被拒。',
   'audio-capture':'找不到麦克风设备：检查麦克风是否插好、是否被其他程序占用。',
-  'service-not-allowed':'当前页面来源不允许使用麦克风（需 https 或本地文件打开）。',
+  'service-not-allowed':'当前浏览器容器未提供实时语音识别服务（常见于夸克/QQ 等内置浏览器，接口有但服务被系统拦住）。可改用下方「AI 录音转写」，或换 Safari 获得实时转录。',
   'no-speech':'没听到声音：说话大一点声，或检查系统输入设备。',
   'aborted':'识别被中断，请重试。'
 };
 function isIOS(){ return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1); }
-function micModalShow(title, html){
+/* showAI=true 时显示「改用 AI 录音转写」按钮（容器内实时服务不可用兜底） */
+function micModalShow(title, html, showAI){
   var m=$('micModal'); if(!m) return;
   m.querySelector('#micT').textContent=title;
   m.querySelector('#micB').innerHTML=html;
+  var ai=m.querySelector('#micAI'); if(ai) ai.style.display=showAI?'':'none';
+  var retry=m.querySelector('#micRetry'); if(retry) retry.style.display=showAI?'none':'';
   m.classList.add('on');
 }
 function micModalHide(){ var m=$('micModal'); if(m) m.classList.remove('on'); }
@@ -3919,12 +3922,21 @@ function initVoice(){
     var mm=document.createElement('div');
     mm.id='micModal';
     mm.innerHTML='<div class="mmCard"><h5 id="micT"></h5><div id="micB"></div>'
-      +'<div style="display:flex;gap:9px;margin-top:16px;justify-content:flex-end">'
+      +'<div style="display:flex;gap:9px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap">'
+      +'<button class="mmBtn" id="micAI" type="button" style="display:none">改用 AI 录音转写</button>'
       +'<button class="mmBtn" id="micRetry" type="button">我已放开，重试</button>'
       +'<button class="mmBtn gh" id="micClose" type="button">知道了</button></div></div>';
     document.body.appendChild(mm);
     mm.querySelector('#micClose').addEventListener('click', micModalHide);
     mm.querySelector('#micRetry').addEventListener('click', function(){ micModalHide(); startRec(); });
+    /* service-not-allowed 等容器内实时服务不可用时，改走 AI 录音转写兜底 */
+    mm.querySelector('#micAI').addEventListener('click', function(){
+      micModalHide();
+      VOICE_FB=true;  /* 走了 AI 兜底：提示语切到转写引导，不再被 applyHints 覆盖 */
+      if($('holdTip')) $('holdTip').textContent=VOICE_TIP;
+      if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick();
+      else toast('AI 转写模块尚未就绪，请稍候或直接输入文本');
+    });
   }
   if(!SR){
     /* 2026-12-04 主人定（A 方案 + 兜底保留）：
@@ -3960,6 +3972,14 @@ function initVoice(){
     rec.onerror=function(e){
       var msg=MIC_ERR[e.error]||e.error;
       if(e.error==='not-allowed') micModalShow('麦克风权限未放开', MIC_GUIDE);
+      else if(e.error==='service-not-allowed'){
+        /* 2026-12-04 真机确诊（iOS 夸克）：API 在、但容器没开原生语音服务 → 弹卡引导 AI 转写兜底 */
+        micModalShow('实时语音在此浏览器不可用',
+          '诊断：接口存在，但当前容器没有开放系统语音识别服务。<br/><br/>'
+          +'这是夸克 / QQ 等内置浏览器的限制，网页改不了系统设置。<br/><br/>'
+          +'· 点下方「改用 AI 录音转写」：录一段→AI 转文字→并入入口述（需已配置 AI）；<br/>'
+          +'· 或换 <b>Safari</b> 打开，可用实时转录。', true);
+      }
       toast('语音识别出错：'+msg);
       stopRec();
     };

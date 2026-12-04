@@ -1156,11 +1156,14 @@
       btn.textContent = '🎤 说话';
       btn.style.background = ''; btn.style.color = '';
     };
-    yzRec.onerror = function () {
+    yzRec.onerror = function (ev) {
       yzRecOn = false;
       btn.textContent = '🎤 说话';
       btn.style.background = ''; btn.style.color = '';
-      toast('语音识别失败，请重试或直接打字');
+      /* 2026-12-04 真机确诊：容器接口在、原生识别服务被拦（夸克/QQ 常见）→ 提示可用路径 */
+      if (ev && ev.error === 'service-not-allowed')
+        toast('此浏览器的实时语音服务被限制，请直接打字，或到录入页用「AI 录音转写」');
+      else toast('语音识别失败，请重试或直接打字');
     };
     try {
       yzRec.start(); yzRecOn = true;
