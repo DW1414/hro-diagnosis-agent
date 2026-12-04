@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>语音自检 · 诊断智能体</title>
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f5f7fa;color:#1b2430;padding:24px 16px}
+  .wrap{max-width:660px;margin:0 auto}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{font-size:12.5px;color:#7a8798;margin-bottom:16px;line-height:1.7}
+  .card{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(15,30,50,.05)}
+  .row{display:flex;justify-content:space-between;align-items:flex-start;padding:8px 0;border-bottom:1px dashed #eef1f5;font-size:13px;gap:12px}
+  .row:last-child{border-bottom:0}
+  .k{color:#5a6a7d;flex:0 0 auto}
+  .v{font-weight:600;text-align:right;word-break:break-all;max-width:65%}
+  .ok{color:#0f9d58}.bad{color:#d93025}.warn{color:#e37400}
+  .alert{border-radius:10px;padding:11px 13px;font-size:12.5px;line-height:1.75;margin-bottom:12px}
+  .alert.red{background:#fdecea;color:#a50e0e}
+  .alert.green{background:#e8f5e9;color:#1b7a34}
+  .btns{display:flex;gap:9px;flex-wrap:wrap}
+  button{padding:10px 18px;border:0;border-radius:11px;background:#2f6fed;color:#fff;font-size:13.5px;cursor:pointer;font-weight:600}
+  button.gh{background:#eef1f6;color:#33465e}
+  button:hover{filter:brightness(1.05)}
+  button:disabled{background:#b9c3cf;cursor:not-allowed}
+  #log{font-size:12.5px;line-height:1.8;color:#3b4a5c;white-space:pre-wrap;margin-top:10px}
+  .live{margin-top:10px;font-size:13px;color:#2f6fed;min-height:18px}
+  .tip{font-size:12px;color:#8a95a5;line-height:1.75;margin-top:12px}
+  .ua{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#6b7686;line-height:1.6;margin-top:6px;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>语音自检</h1>
+  <div class="sub">请在你平时打开智能体的那个浏览器里打开本页——尤其是出问题的 iOS 夸克 / 安卓 QQ 浏览器。结果可一键复制发回，用来定位语音为什么用不了。</div>
+
+  <div class="alert red" id="protoAlert" style="display:none"></div>
+  <div class="alert green" id="srAlert" style="display:none"></div>
+
+  <div class="card" id="env">
+    <div class="row"><span class="k">浏览器容器</span><span class="v" id="app">—</span></div>
+    <div class="row"><span class="k">系统平台</span><span class="v" id="os">—</span></div>
+    <div class="row"><span class="k">页面地址协议</span><span class="v" id="proto">—</span></div>
+    <div class="row"><span class="k">安全上下文</span><span class="v" id="secure">—</span></div>
+    <div class="row"><span class="k">语音 API（SpeechRecognition）</span><span class="v" id="sr">—</span></div>
+    <div class="row"><span class="k">麦克风权限</span><span class="v" id="perm">—</span></div>
+  </div>
+  <div class="ua" id="uaFull"></div>
+
+  <div class="card">
+    <div class="btns">
+      <button id="go">开始识别测试（说 3 秒）</button>
+      <button id="copy" class="gh">复制诊断报告</button>
+    </div>
+    <div class="live" id="live"></div>
+    <div id="log"></div>
+    <div class="tip">
+      结果解读：<br/>
+      · <b>语音 API 不支持</b> → 这个容器的 WebView 没开放识别接口；智能体里金色按钮会走「AI 录音转写」兜底。<br/>
+      · <b>当前是 file:// 本地文件</b> → 多数手机浏览器在本地文件下不开放麦克风与语音识别。请把本页和智能体都用<b>线上 https 地址</b>打开再测。<br/>
+      · <b>network</b> → 接口有、但云识别服务连不上（Chrome 走 Google、Edge 走微软，国内网络常见）。<br/>
+      · <b>not-allowed / 权限已拒绝</b> → 点地址栏左侧图标放开麦克风；iOS 到「设置 → 浏览器 → 麦克风」检查。<br/>
+      · <b>service-not-allowed</b> → 页面来源不受信任，必须用 https 或 localhost。
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  function set(id, txt, cls){ var e=document.getElementById(id); e.textContent=txt; if(cls) e.className='v '+cls; }
+  var ua = navigator.userAgent || '';
+  var app='系统浏览器', os='其他';
+  if(/Quark/i.test(ua)) app='夸克浏览器';
+  else if(/MQQBrowser/i.test(ua)) app='QQ 浏览器';
+  else if(/MicroMessenger/i.test(ua)) app='微信内置';
+  else if(/UCBrowser|UCWEB/i.test(ua)) app='UC 浏览器';
+  else if(/EdgiOS|EdgA/i.test(ua)) app='Edge';
+  else if(/Chrome/i.test(ua)&&/Mobile/i.test(ua)) app='Chrome';
+  else if(/Safari/i.test(ua)&&/Mobile/i.test(ua)) app='Safari';
+  if(/iP(hone|ad|od)/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)) os='iOS / iPadOS'+(/HarmonyOS/.test(ua)?'（UA 含鸿蒙标记）':'');
+  else if(/Android/.test(ua)) os='Android';
+  else if(/HarmonyOS/.test(ua)) os='鸿蒙 HarmonyOS';
+  else os='桌面 / 其他';
+  set('app',app); set('os',os);
+  document.getElementById('uaFull').textContent='UA：'+ua;
+
+  var proto=location.protocol;
+  set('proto',proto,proto==='https:'?'ok':'bad');
+  set('secure',window.isSecureContext?'安全上下文 ✓':'非安全上下文 ✗',window.isSecureContext?'ok':'bad');
+
+  var R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  set('sr',R?'支持 ✓':'不支持 ✗',R?'ok':'bad');
+  if(!R){
+    document.getElementById('srAlert').style.display='none';
+    var pa=document.getElementById('protoAlert');
+    pa.style.display='block';
+    pa.innerHTML=proto==='file:'
+      ? '<b>当前用本地文件打开（file://）。</b>多数手机浏览器在本地文件下不开放麦克风与语音识别。请用线上 https 地址重新打开智能体和本页再测。'
+      : '<b>当前容器没有语音识别接口。</b>这是 iOS 夸克 / 安卓 QQ 等内置 WebView 的常见限制；智能体里金色按钮已走「AI 录音转写」兜底，可用 Safari 获得实时转录。';
+  } else {
+    document.getElementById('protoAlert').style.display='none';
+    var sa=document.getElementById('srAlert');
+    sa.style.display='block';
+    sa.textContent='语音识别接口可用。再点「开始识别测试」确认麦克风与云识别服务是否正常。';
+  }
+
+  var permText='无法查询（不影响使用）';
+  if(navigator.permissions&&navigator.permissions.query){
+    navigator.permissions.query({name:'microphone'}).then(function(p){
+      var t={granted:'已允许 ✓',denied:'已拒绝 ✗',prompt:'尚未询问'}[p.state]||p.state;
+      set('perm',t,p.state==='granted'?'ok':(p.state==='denied'?'bad':'warn'));
+      permText=t;
+    }).catch(function(){ set('perm',permText,'warn'); });
+  } else set('perm',permText,'warn');
+
+  var logEl=document.getElementById('log'),logLines=[];
+  function log(s){ logLines.push(s); logEl.textContent=logLines.join('\n'); }
+  var btn=document.getElementById('go'),live=document.getElementById('live');
+  btn.addEventListener('click',function(){
+    logLines=[];logEl.textContent='';live.textContent='';
+    if(!R){ log('结论：本容器没有语音识别接口（见上方红色提示）。'); return; }
+    btn.disabled=true;
+    var rec;
+    try{ rec=new R(); }catch(e){ log('实例化失败：'+(e&&e.message||e)); btn.disabled=false; return; }
+    rec.lang='zh-CN';rec.continuous=true;rec.interimResults=true;
+    var t0=Date.now(), got=false;
+    rec.onstart=function(){ log('['+((Date.now()-t0)/1000).toFixed(1)+'s] 识别已启动，请说话'); };
+    rec.onresult=function(e){
+      var s='';
+      for(var i=e.resultIndex;i<e.results.length;i++) s+=e.results[i][0].transcript;
+      if(s) got=true;
+      live.textContent='听到：'+s;
+      if(e.results[e.results.length-1].isFinal) log('['+((Date.now()-t0)/1000).toFixed(1)+'s] 结果：'+s);
+    };
+    rec.onerror=function(e){
+      var map={network:'云识别服务连不上（国内网络常见）', 'not-allowed':'麦克风权限被拒',
+        'audio-capture':'找不到麦克风设备', 'service-not-allowed':'页面来源不受信任（需 https）',
+        'no-speech':'没听到声音', 'aborted':'识别被中断'};
+      log('['+((Date.now()-t0)/1000).toFixed(1)+'s] 出错：'+e.error+' —— '+(map[e.error]||e.error));
+      live.textContent='';btn.disabled=false;
+      try{rec.stop();}catch(x){}
+    };
+    rec.onend=function(){ if(!got&&!logLines.length) log('识别会话结束，无结果。'); btn.disabled=false; };
+    setTimeout(function(){ try{rec.stop();}catch(x){} },12000);
+    try{ rec.start(); log('[0.0s] 已请求启动'); }
+    catch(err){ log('启动即抛错：'+(err&&err.message||err)); btn.disabled=false; }
+  });
+
+  document.getElementById('copy').addEventListener('click',function(){
+    var report=[
+      '【语音自检报告】',
+      '浏览器容器：'+app,
+      '系统平台：'+os,
+      '协议：'+proto,
+      '安全上下文：'+(window.isSecureContext?'是':'否'),
+      '语音 API：'+(R?'支持':'不支持'),
+      '麦克风权限：'+permText,
+      '测试日志：'+(logLines.length?logLines.join(' | '):'（未测试）'),
+      'UA：'+ua
+    ].join('\n');
+    var done=function(){ document.getElementById('copy').textContent='已复制'; };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(report).then(done,function(){fallback(report,done);});
+    else fallback(report,done);
+  });
+  function fallback(txt,done){
+    var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');done();}catch(e){alert(txt);}
+    ta.remove();
+  }
+})();
+</script>
+</body>
+</html>

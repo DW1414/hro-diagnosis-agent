@@ -3169,7 +3169,7 @@ function applyHints(){
       if(txt==='按下下方金色按钮说话。'){ txt='点击下方金色按钮开始说话，再点一次结束。'; }
       var e=$(it.slot); if(e) e.placeholder=txt; return;
     }
-    if(it.slot==='holdTip'){ if(txt==='按住说话，松开结束。'){ txt='点击说话，再点一次结束。'; } HOLDTIP=txt||'点击说话，再点一次结束。'; var h=$('holdTip'); if(h&&!recOn) h.textContent=HOLDTIP; return; }
+    if(it.slot==='holdTip'){ if(txt==='按住说话，松开结束。'){ txt='点击说话，再点一次结束。'; } HOLDTIP=txt||'点击说话，再点一次结束。'; var h=$('holdTip'); if(h&&!recOn&&!VOICE_FB) h.textContent=HOLDTIP; return; }
     if(it.slot==='coverTag'){ var s=$('coverTag'); if(s) s.textContent=txt; return; }
     if(it.slot==='bKpi'){ var f=$('kpiFold'); if(f){ var sm=f.querySelector('summary'); if(sm) sm.textContent=txt; } return; }
   });
@@ -3838,7 +3838,7 @@ function exportHtmlWithKb(){
 }
 
 /* ---------------- 语音 ---------------- */
-var SR=null,rec=null,recOn=false,HOLDTIP='点击说话，再点一次结束。';
+var SR=null,rec=null,recOn=false,HOLDTIP='点击说话，再点一次结束。',VOICE_FB=false,VOICE_TIP='点这里录音 → AI 转文字并入口述（当前浏览器不支持实时识别）';
 /* 2026-11-11 增：错误码人话化（主人反馈「无法开启语音识别」，实测根因是麦克风权限） */
 var MIC_ERR={
   network:'云识别服务连不上（Chrome 走 Google、Edge 走微软，国内网络常见）。可在 ✨ 面板配置云端语音接口，或换 Safari / iPad 使用。',
@@ -3927,8 +3927,22 @@ function initVoice(){
     mm.querySelector('#micRetry').addEventListener('click', function(){ micModalHide(); startRec(); });
   }
   if(!SR){
-    ['holdBtn','holdBtnM','holdTip'].forEach(function(id){ var e=$(id); if(e){ e.disabled=true; e.style.opacity=.45; } });
-    if($('holdTip')) $('holdTip').textContent='当前浏览器不支持语音识别，请直接输入文本（推荐 Chrome / Edge）。';
+    /* 2026-12-04 主人定（A 方案 + 兜底保留）：
+       ① 本容器不暴露实时识别 API（真机确诊请用「语音自检」页），语音按钮不改灰；
+       ② 入口改用「AI 录音转写」——录一段→上传 AI→转文字并入入口述；
+       ③ 文案明确写「录音转写」，不冒充「实时转录」，避免主人误以为实时能力还在。 */
+    VOICE_FB=true;
+    var aiFallback=function(){
+      if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick();
+      else toast('本浏览器不提供实时语音识别，AI 转写模块也未就绪；请直接输入文本或换 Safari');
+    };
+    ['holdBtn','holdBtnM'].forEach(function(id){
+      var e=$(id); if(!e) return;
+      e.disabled=false; e.style.opacity=''; e.classList.remove('on');
+      /* 覆盖 bindHold 的 pointerdown：改用 AI 录音转写 */
+      e.onpointerdown=function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFallback(); };
+    });
+    if($('holdTip')) $('holdTip').textContent=VOICE_TIP;
     return;
   }
   function build(){
@@ -4615,5 +4629,6 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
   dl:dl, inWeixin:inWeixin, inQuark:inQuark, uaPlatform:uaPlatform,
   restrictedApp:restrictedApp, isIOSSafari:isIOSSafari, isSystemBrowser:isSystemBrowser,
   blobDownload:blobDownload, webShareFile:webShareFile, jumpTip:jumpTip, saveBlob:saveBlob,
-  saveGuard:saveGuard, wrapTables:wrapTables };
+  saveGuard:saveGuard, wrapTables:wrapTables,
+  voiceFb:function(){ return {fb:VOICE_FB, tip:VOICE_TIP, hasSR:!!SR}; } };
 })();

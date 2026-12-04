@@ -1134,7 +1134,12 @@
   var yzRec = null, yzRecOn = false;
   function yzVoiceToggle(ta, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { toast('当前浏览器不支持语音输入，请直接打字（推荐 Chrome / Edge）'); return; }
+    if (!SR) {
+      /* 2026-12-04 主人定：受限容器无实时识别 → 走 AI 语音转写（录音→DeepSeek ASR→并入走访口述/补充信息） */
+      toast('当前浏览器不支持实时语音，已切换到 AI 转写：录音后文字并入走访口述/补充信息');
+      if (window.__llm && window.__llm.sttPick) window.__llm.sttPick();
+      return;
+    }
     if (yzRecOn && yzRec) { try { yzRec.stop(); } catch (e) {} return; }
     yzRec = new SR(); yzRec.lang = 'zh-CN'; yzRec.continuous = true; yzRec.interimResults = true;
     yzRec.onresult = function (e) {
