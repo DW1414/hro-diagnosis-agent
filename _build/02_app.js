@@ -1730,6 +1730,17 @@ T.push('<div class="srcbox">'
 
   T.push('</div>');
   d.innerHTML=T.join('').replace(/color:#(5a6875|8b96a3|7a8593|b98f3f)/g,'color:#111');
+  /* 2026-12-04 手机端表格可读性：给每张表套横向滚动容器（幂等）。表格保持电脑端宽度比例，
+     手机端不再被压成十几像素一列，改为左右滑动查看。reportHtml() 克隆 doc 故导出 HTML 同步带上。 */
+  wrapTables(d);
+}
+function wrapTables(root){
+  if(!root) return;
+  Array.prototype.slice.call(root.querySelectorAll('table')).forEach(function(t){
+    if(t.parentNode && t.parentNode.classList && t.parentNode.classList.contains('tblScroll')) return; /* 幂等 */
+    var box=document.createElement('div'); box.className='tblScroll';
+    t.parentNode.insertBefore(box,t); box.appendChild(t);
+  });
 }
 
 /* ---------------- 主流程 ----------------
@@ -2088,7 +2099,17 @@ function csvOf(){
   });
   return rows.map(function(r){return r.map(function(c){return '"'+String(c==null?'':c).replace(/"/g,'""')+'"';}).join(',');}).join('\r\n');
 }
+/* 2026-12-04 手机端保存守卫：微信内置浏览器（iOS WKWebView / 安卓 X5 / 鸿蒙微信）屏蔽
+   a[download] 与 blob: 下载、且不支持 window.print()，点了保存毫无反应。统一在此拦截并引导到系统浏览器。
+   仅识别 MicroMessenger 特征；系统浏览器（Safari/Chrome/鸿蒙浏览器）放行，避免误伤。 */
+function inWeixin(){ return /MicroMessenger/i.test(navigator.userAgent||''); }
+function saveGuard(){
+  if(!inWeixin()) return true;
+  toast('微信里存不了文件：请点右上角「···」→「在浏览器打开」，再点保存');
+  return false;
+}
 function dl(name,txt,type){
+  if(!saveGuard()) return;
   var b=new Blob([txt],{type:type||'text/plain;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');
   a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},400);
 }
@@ -2121,7 +2142,10 @@ function reportHtml(){
    +'<style>body{font-family:"Microsoft YaHei",system-ui,sans-serif;background:#f3efe6;margin:0;padding:24px;color:#1b2430}'
    +'.wrap{max-width:1100px;margin:0 auto;background:#fffdf7;border-radius:14px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.08)}'
    +'h4{font-size:13.5px;border-left:4px solid #b98f3f;padding-left:9px;margin:18px 0 8px}'
-   +'table{width:100%;border-collapse:collapse;font-size:12.3px}th,td{border:1px solid #ddd4c0;padding:7px 9px;text-align:left;vertical-align:top}'
+   +'/* 手机端表格横向滑动：容器可滚，表格保持 min-width，不再压缩列宽 */'
+   +'.tblScroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}'
+   +'table{width:100%;border-collapse:collapse;font-size:12.3px}@media(max-width:979px){.tblScroll table{min-width:900px}}'
+   +'th,td{border:1px solid #ddd4c0;padding:7px 9px;text-align:left;vertical-align:top}'
    +'th{background:#f0e9da}td.num{text-align:center}tr.na td{color:#8b96a3;background:#f6f3ec}tr.tbd td{background:#fdf6e8}'
    +'.totalbox{border:1px solid #b98f3f;border-radius:12px;padding:12px;margin-top:10px}.big{font-size:22px;font-weight:700}'
    +'.fm{font-size:12px;color:#5a6875;margin-top:4px;font-family:Consolas,monospace}'
@@ -3977,7 +4001,7 @@ function boot(){
   if(bsf) bsf.addEventListener('click',function(){ if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick(); else toast('语音模块尚未就绪，请稍候'); });
 
   $('btnDown').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} dl((R.meta.name||'诊断报告')+'_运营诊断报告.html',reportHtml(),'text/html;charset=utf-8'); });
-  $('btnPrint').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} window.print(); });
+  $('btnPrint').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} if(!saveGuard())return; window.print(); });
   /* 主人 2026-11-30 定：复制报告 / 导出评分表 CSV / 查看判定信封 JSON 三项彻底砍掉（btnLead 速览在壳内静态第三位，ensureUI24 绑定） */
 
   $('btnAdmin').addEventListener('click',adminOpen);
@@ -4041,7 +4065,10 @@ var LEAD_CSS=
  '.lpFoot{margin-top:auto;text-align:center;font-size:10.5px;color:#8fa6c4;border-top:1px dashed rgba(96,160,255,.3);padding-top:7px;flex:none}'+
  '.leadOpt{font-size:11.5px;color:#a9c2e2;margin-top:10px;flex:none}'+
  '.leadOpt label{display:flex;align-items:center;gap:6px;cursor:pointer}'+
- '.leadBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;flex:none}'+
+ /* 2026-12-04 手机端保存按钮不可见修复：卡片内容超高需滚动，按钮原本排在滚动区最底，
+    手机无可见滚动条（scrollbar-width:none）导致用户根本找不到按钮。改为 sticky 粘在滚动容器底部，
+    内容再长按钮也常驻可视区；加渐变底衬防止文字透出。 */
+ '.leadBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;flex:none;position:sticky;bottom:-16px;z-index:6;background:linear-gradient(180deg,rgba(10,28,56,0) 0%,rgba(10,28,56,.96) 20%);padding:10px 0 4px}'+
  /* 按钮：深蓝浮层上亮字深底（导出图片时按钮行隐藏，海报干净） */
  '.leadBtns .btn{color:#dce8f7;border:1px solid rgba(120,170,240,.45);background:rgba(14,36,70,.9);padding:6px 12px;font-size:12px}'+
  '.leadBtns .btn:hover{border-color:#5fd0ff;color:#5fd0ff}'+
@@ -4401,6 +4428,7 @@ function loadH2C(ok,fail){
   document.head.appendChild(s);
 }
 function leadImg(R){
+  if(!saveGuard())return;
   loadH2C(function(){
     var card=$('leadCard');
     /* 2026-12-01 主人定：导出图片不完整修缮——卡片为 A4 比例 + 内部滚动，内容超高时
@@ -4462,6 +4490,7 @@ function showLead(R,force){
   };
   $('leadHtml').onclick=function(){ dl((R.meta.name||'诊断报告')+'_领导速览.html',leadDocHtml(R),'text/html;charset=utf-8'); };
   $('leadPdf').onclick=function(){
+    if(!saveGuard())return;
     document.body.classList.add('leadPrint');
     var done=function(){ document.body.classList.remove('leadPrint'); window.removeEventListener('afterprint',done); };
     window.addEventListener('afterprint',done);
@@ -4498,5 +4527,7 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
   input:function(){ return {name:($('mName')||{}).value||'', type:($('mType')||{}).value||'',
     date:($('mDate')||{}).value||'', oral:($('tx')||{}).value||'', supp:($('tx2')||{}).value||''}; },
   rawText:function(){ return (($('tx')||{}).value||'')+'\n'+(($('tx2')||{}).value||''); },
-  meta:function(){ return R?R.meta:{}; }};
+  meta:function(){ return R?R.meta:{}; },
+  /* 2026-12-04 手机端保存专项测试口：内部函数暴露给自动化不污染业务，供 test_mobile_save.js 调用 */
+  dl:dl, inWeixin:inWeixin, saveGuard:saveGuard, wrapTables:wrapTables };
 })();
