@@ -1,5 +1,6 @@
-/* 语音容器兜底专项（2026-12-04）：无 webkitSpeechRecognition 的容器（iOS夸克/安卓QQ浏览器）
-   语音按钮不改灰、点击改走 AI 语音转写通道（sttPick）。 */
+/* 语音容器兜底专项（2026-12-04 真机实测输入法语音可用后重构）：
+   无 SR 的容器 → 语音按钮不改灰；点按钮 focus 口述框弹键盘（输入法语音优先），
+   AI 转写降为卡片备选；英仔语音同样优先引导输入法。 */
 const { chromium } = require('playwright-core');
 const path=require('path');
 const fs=require('fs');
@@ -9,24 +10,22 @@ function ok(c,m){if(c){pass++;console.log('  PASS '+m);}else{fail++;console.log(
 
 (async()=>{
   const browser=await chromium.launch({executablePath:EDGE,headless:true,args:['--no-sandbox']});
-  const ctx=await browser.newContext({viewport:{width:1200,height:800}});
+  const ctx=await browser.newContext({viewport:{width:1200,height:800},
+    userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'});
   await ctx.addInitScript(()=>{
-    /* 模拟容器：删除实时语音识别 API，并 stub AI 转写入口记录调用 */
     delete window.SpeechRecognition;
     delete window.webkitSpeechRecognition;
     window.__sttPicked=0;
-    Object.defineProperty(window,'__llmStubInstalled',{value:true,configurable:true});
   });
   const page=await ctx.newPage();
   await page.goto('file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html'),{waitUntil:'domcontentloaded'});
   await page.waitForTimeout(400);
-  /* 在 __llm 对象上打桩 sttPick（05_llm.js boot 后才建对象） */
   await page.evaluate(()=>{
     if(!window.__llm) window.__llm={};
     window.__llm.sttPick=function(){ window.__sttPicked++; };
   });
 
-  // 1) 语音按钮未禁用、提示语已切到 AI 转写
+  // 1) 按钮状态 + 提示语（输入法语音优先）
   const state=await page.evaluate(()=>{
     const b=document.getElementById('holdBtn'),m=document.getElementById('holdBtnM'),t=document.getElementById('holdTip');
     return {bDis:b?b.disabled:null,mDis:m?m.disabled:null,
@@ -35,26 +34,33 @@ function ok(c,m){if(c){pass++;console.log('  PASS '+m);}else{fail++;console.log(
   });
   ok(state.bDis===false&&state.mDis===false,'无SR容器：语音按钮未禁用');
   ok(state.bOp===''||state.bOp==null||state.bOp==='1','无SR容器：语音按钮未变灰');
-  ok(state.fb===true,'无SR容器：VOICE_FB 标记为 true（防 applyHints 覆盖）');
-  ok(/AI 转文字|AI 转写/.test(state.tip),'无SR容器：提示语切到 AI 转写（"'+state.tip.slice(0,40)+'"）');
+  ok(state.fb===true,'无SR容器：VOICE_FB 标记 true');
+  ok(/输入法.*麦克风|键盘.*麦克风/.test(state.tip),'提示语优先引导输入法语音（"'+state.tip.slice(0,42)+'"）');
 
-  // 2) 点语音按钮触发 sttPick（AI 转写），而非哑火
+  // 2) 点按钮 → focus 口述框（不直接触发 sttPick）
   await page.evaluate(()=>{
     const b=document.getElementById('holdBtn');
     b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));
   });
-  const picked=await page.evaluate(()=>window.__sttPicked);
-  ok(picked>=1,'无SR容器：点语音按钮触发 AI 转写（sttPick 调用 '+picked+' 次）');
+  await page.waitForTimeout(80);
+  const afterClick=await page.evaluate(()=>({
+    focused:document.activeElement?(document.activeElement.id||document.activeElement.tagName):'',
+    picked:window.__sttPicked
+  }));
+  ok(afterClick.focused==='tx','无SR容器：点按钮 focus 到口述框 tx（实际 '+afterClick.focused+'）');
+  ok(afterClick.picked===0,'无SR容器：点按钮不直接触发 AI 转写（输入法优先）');
 
-  // 3) 源码守卫：两条语音管线都有 !SR → sttPick 兜底，且不再有"不支持就变灰"
+  // 3) 源码守卫
   {
     const app=fs.readFileSync(path.resolve(__dirname,'02_app.js'),'utf8');
     const llm=fs.readFileSync(path.resolve(__dirname,'05_llm.js'),'utf8');
     const iv=app.slice(app.indexOf('function initVoice'),app.indexOf('function build()',app.indexOf('function initVoice')));
-    ok(/!SR/.test(iv)&&/sttPick/.test(iv),'主输入区 initVoice：!SR 分支接 sttPick');
-    ok(!/e.disabled=true/.test(iv),'主输入区：不再把语音按钮禁用变灰');
+    ok(/focusOral/.test(iv)&&/ta\.focus\(\)/.test(iv),'主输入区 !SR 分支 focus 口述框');
+    ok(!/e.disabled=true/.test(iv),'主输入区：不禁用变灰');
+    const vt=app.slice(app.indexOf('VOICE_TIP='),app.indexOf('VOICE_TIP=')+160);
+    ok(/键盘麦克风/.test(vt)&&vt.length<200,'VOICE_TIP 简洁且优先引导键盘麦克风');
     const yz=llm.slice(llm.indexOf('function yzVoiceToggle'),llm.indexOf('function aiAsk',llm.indexOf('function yzVoiceToggle')));
-    ok(/!SR/.test(yz)&&/sttPick/.test(yz),'英仔语音输入：!SR 分支接 sttPick');
+    ok(/!SR/.test(yz)&&/键盘.*麦克风/.test(yz),'英仔 !SR 分支引导输入法语音');
   }
 
   console.log('\n通过 '+pass+' / 失败 '+fail);

@@ -1135,9 +1135,10 @@
   function yzVoiceToggle(ta, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      /* 2026-12-04 主人定：受限容器无实时识别 → 走 AI 语音转写（录音→DeepSeek ASR→并入走访口述/补充信息） */
-      toast('当前浏览器不支持实时语音，已切换到 AI 转写：录音后文字并入走访口述/补充信息');
-      if (window.__llm && window.__llm.sttPick) window.__llm.sttPick();
+      /* 2026-12-04 主人定：输入法语音输入优先级最高——聚焦输入框弹键盘让用户用键盘麦克风说话；
+         AI 转写降为备选。与录入页主输入区口径一致。 */
+      try { ta.focus(); ta.click(); } catch (e) {}
+      toast('已定位输入框 → 点键盘麦克风说话');
       return;
     }
     if (yzRecOn && yzRec) { try { yzRec.stop(); } catch (e) {} return; }
@@ -1160,10 +1161,12 @@
       yzRecOn = false;
       btn.textContent = '🎤 说话';
       btn.style.background = ''; btn.style.color = '';
-      /* 2026-12-04 真机确诊：容器接口在、原生识别服务被拦（夸克/QQ 常见）→ 提示可用路径 */
-      if (ev && ev.error === 'service-not-allowed')
-        toast('此浏览器的实时语音服务被限制，请直接打字，或到录入页用「AI 录音转写」');
-      else toast('语音识别失败，请重试或直接打字');
+      /* 2026-12-04 主人定：输入法语音输入优先级最高，与录入页口径一致 */
+      if (ev && ev.error === 'service-not-allowed') {
+        try { ta.focus(); ta.click(); } catch (e) {}
+        toast('已定位输入框 → 点键盘麦克风说话');
+      }
+      else toast('点键盘麦克风说话，或直接打字');
     };
     try {
       yzRec.start(); yzRecOn = true;

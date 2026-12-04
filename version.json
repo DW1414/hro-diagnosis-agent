@@ -1,11 +1,11 @@
 {
   "ver": "2.4.3",
-  "build": "a55f4df5af40ce58",
-  "time": "2026-12-04 18:19:36",
+  "build": "c583ec7fcbd1eb1f",
+  "time": "2026-12-04 18:38:01",
   "kbVer": "2.4.0",
   "kbSchema": 1,
   "notes": "2.4.3 手机端保存兼容优化：评分表/诊断报告/审查依据窄屏可左右滑动；保存改为先尝试下载、实在不行才提示用系统浏览器打开。",
   "minShell": "2.4.3",
-  "size": 537876,
-  "sha256": "40f1b2d763f45287de2dc304c5ab73d0beba85d7300cb95b28edd33cf4a7b8f5"
+  "size": 538556,
+  "sha256": "d0979c0feac60a95ac27b84a8dc548f8c12b13ec90efb2e387edc2ce45bde05f"
 }

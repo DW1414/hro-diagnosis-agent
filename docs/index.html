@@ -236,7 +236,7 @@ tr.tbd td{background:#fdf6e8}
 </head>
 <body>
 <!--APPBUILD:START-->
-<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"a55f4df5af40ce58","kbVer":"2.4.0","kbSchema":1};</script>
+<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"c583ec7fcbd1eb1f","kbVer":"2.4.0","kbSchema":1};</script>
 <!--APPBUILD:END-->
 <!--GATE:START-->
 <!-- ===== 访问门禁（离线校验，密码不以明文出现在源码中） ===== -->
@@ -11342,13 +11342,14 @@ function exportHtmlWithKb(){
 }
 
 /* ---------------- 语音 ---------------- */
-var SR=null,rec=null,recOn=false,HOLDTIP='点击说话，再点一次结束。',VOICE_FB=false,VOICE_TIP='点这里录音 → AI 转文字并入口述（当前浏览器不支持实时识别）';
+/* 2026-12-04 主人定：受限容器优先用输入法语音（点文本框调键盘麦克风），文案从简。 */
+var SR=null,rec=null,recOn=false,HOLDTIP='点击说话，再点一次结束。',VOICE_FB=false,VOICE_TIP='点文本框 → 键盘麦克风说话（最快）';
 /* 2026-11-11 增：错误码人话化（主人反馈「无法开启语音识别」，实测根因是麦克风权限） */
 var MIC_ERR={
   network:'云识别服务连不上（Chrome 走 Google、Edge 走微软，国内网络常见）。可在 ✨ 面板配置云端语音接口，或换 Safari / iPad 使用。',
   'not-allowed':'麦克风权限被拒。',
   'audio-capture':'找不到麦克风设备：检查麦克风是否插好、是否被其他程序占用。',
-  'service-not-allowed':'当前浏览器容器未提供实时语音识别服务（常见于夸克/QQ 等内置浏览器，接口有但服务被系统拦住）。可改用下方「AI 录音转写」，或换 Safari 获得实时转录。',
+  'service-not-allowed':'此浏览器实时语音不可用，请用键盘麦克风说话，或换 Safari。',
   'no-speech':'没听到声音：说话大一点声，或检查系统输入设备。',
   'aborted':'识别被中断，请重试。'
 };
@@ -11358,6 +11359,7 @@ function micModalShow(title, html, showAI){
   var m=$('micModal'); if(!m) return;
   m.querySelector('#micT').textContent=title;
   m.querySelector('#micB').innerHTML=html;
+  var ime=m.querySelector('#micIME'); if(ime) ime.style.display=showAI?'':'none';
   var ai=m.querySelector('#micAI'); if(ai) ai.style.display=showAI?'':'none';
   var retry=m.querySelector('#micRetry'); if(retry) retry.style.display=showAI?'none':'';
   m.classList.add('on');
@@ -11427,36 +11429,55 @@ function initVoice(){
     mm.id='micModal';
     mm.innerHTML='<div class="mmCard"><h5 id="micT"></h5><div id="micB"></div>'
       +'<div style="display:flex;gap:9px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap">'
-      +'<button class="mmBtn" id="micAI" type="button" style="display:none">改用 AI 录音转写</button>'
+      +'<button class="mmBtn" id="micIME" type="button" style="display:none">定位到口述框说话</button>'
+      +'<button class="mmBtn" id="micAI" type="button" style="display:none">AI 录音转写</button>'
       +'<button class="mmBtn" id="micRetry" type="button">我已放开，重试</button>'
       +'<button class="mmBtn gh" id="micClose" type="button">知道了</button></div></div>';
     document.body.appendChild(mm);
     mm.querySelector('#micClose').addEventListener('click', micModalHide);
     mm.querySelector('#micRetry').addEventListener('click', function(){ micModalHide(); startRec(); });
-    /* service-not-allowed 等容器内实时服务不可用时，改走 AI 录音转写兜底 */
+    /* 兜底①：定位到口述框，让用户用输入法键盘麦克风（最快、系统能力） */
+    mm.querySelector('#micIME').addEventListener('click', function(){
+      micModalHide();
+      var ta=$('tx'); if(!ta) return;
+      try{ ta.focus(); ta.click(); }catch(e){}
+      ta.scrollIntoView&&ta.scrollIntoView({block:'center'});
+      toast('已定位口述框 → 点键盘麦克风说话');
+    });
+    /* 兜底②：AI 录音转写（需已配 AI） */
     mm.querySelector('#micAI').addEventListener('click', function(){
       micModalHide();
-      VOICE_FB=true;  /* 走了 AI 兜底：提示语切到转写引导，不再被 applyHints 覆盖 */
+      VOICE_FB=true;
       if($('holdTip')) $('holdTip').textContent=VOICE_TIP;
       if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick();
       else toast('AI 转写模块尚未就绪，请稍候或直接输入文本');
     });
   }
   if(!SR){
-    /* 2026-12-04 主人定（A 方案 + 兜底保留）：
-       ① 本容器不暴露实时识别 API（真机确诊请用「语音自检」页），语音按钮不改灰；
-       ② 入口改用「AI 录音转写」——录一段→上传 AI→转文字并入入口述；
-       ③ 文案明确写「录音转写」，不冒充「实时转录」，避免主人误以为实时能力还在。 */
+    /* 2026-12-04 主人定（真机实测输入法语音可用）：
+       ① 本容器不暴露实时识别 API → 语音按钮不改灰；
+       ② 点按钮 = 把光标定位到口述框并弹出软键盘，让用户直接点键盘麦克风说话（系统能力、最快）；
+       ③ AI 录音转写降为备选（卡片按钮），文案明确区分，不冒充实时转录。 */
     VOICE_FB=true;
-    var aiFallback=function(){
-      if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick();
-      else toast('本浏览器不提供实时语音识别，AI 转写模块也未就绪；请直接输入文本或换 Safari');
+    /* 定位到口述框：触发 focus 弹键盘（iOS 要求同步用户手势内调用）；双事件防 iOS pointerdown 不弹键盘 */
+    var focusOral=function(){
+      var ta=$('tx'); if(!ta) return;
+      try{ ta.focus(); ta.click(); }catch(e){}
+      ta.scrollIntoView&&ta.scrollIntoView({block:'center'});
+      toast('已定位口述框 → 点键盘麦克风说话');
+    };
+    var fired=false;
+    var imeFallback=function(ev){
+      if(fired) return; fired=true; setTimeout(function(){fired=false;},400);
+      if(ev&&ev.preventDefault) ev.preventDefault();
+      if(ev&&ev.stopPropagation) ev.stopPropagation();
+      focusOral();
     };
     ['holdBtn','holdBtnM'].forEach(function(id){
       var e=$(id); if(!e) return;
       e.disabled=false; e.style.opacity=''; e.classList.remove('on');
-      /* 覆盖 bindHold 的 pointerdown：改用 AI 录音转写 */
-      e.onpointerdown=function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFallback(); };
+      e.onpointerdown=imeFallback;
+      e.onclick=imeFallback;
     });
     if($('holdTip')) $('holdTip').textContent=VOICE_TIP;
     return;
@@ -11477,12 +11498,11 @@ function initVoice(){
       var msg=MIC_ERR[e.error]||e.error;
       if(e.error==='not-allowed') micModalShow('麦克风权限未放开', MIC_GUIDE);
       else if(e.error==='service-not-allowed'){
-        /* 2026-12-04 真机确诊（iOS 夸克）：API 在、但容器没开原生语音服务 → 弹卡引导 AI 转写兜底 */
-        micModalShow('实时语音在此浏览器不可用',
-          '诊断：接口存在，但当前容器没有开放系统语音识别服务。<br/><br/>'
-          +'这是夸克 / QQ 等内置浏览器的限制，网页改不了系统设置。<br/><br/>'
-          +'· 点下方「改用 AI 录音转写」：录一段→AI 转文字→并入入口述（需已配置 AI）；<br/>'
-          +'· 或换 <b>Safari</b> 打开，可用实时转录。', true);
+        /* 2026-12-04 真机确诊（iOS 夸克）：API 在、但容器没开原生语音服务。
+           主人实测优先级：① 输入法自带语音输入（系统键盘、实时出字、最省事）→ ② AI 录音转写 → ③ 换 Safari。 */
+        micModalShow('此浏览器实时语音不可用',
+          '<b style="color:#7fe3a0">点「走访口述」框 → 键盘麦克风说话（最快）</b><br/><br/>'
+          +'备选：AI 录音转写，或换 Safari。', true);
       }
       toast('语音识别出错：'+msg);
       stopRec();
@@ -13295,9 +13315,10 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
   function yzVoiceToggle(ta, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      /* 2026-12-04 主人定：受限容器无实时识别 → 走 AI 语音转写（录音→DeepSeek ASR→并入走访口述/补充信息） */
-      toast('当前浏览器不支持实时语音，已切换到 AI 转写：录音后文字并入走访口述/补充信息');
-      if (window.__llm && window.__llm.sttPick) window.__llm.sttPick();
+      /* 2026-12-04 主人定：输入法语音输入优先级最高——聚焦输入框弹键盘让用户用键盘麦克风说话；
+         AI 转写降为备选。与录入页主输入区口径一致。 */
+      try { ta.focus(); ta.click(); } catch (e) {}
+      toast('已定位输入框 → 点键盘麦克风说话');
       return;
     }
     if (yzRecOn && yzRec) { try { yzRec.stop(); } catch (e) {} return; }
@@ -13320,10 +13341,12 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
       yzRecOn = false;
       btn.textContent = '🎤 说话';
       btn.style.background = ''; btn.style.color = '';
-      /* 2026-12-04 真机确诊：容器接口在、原生识别服务被拦（夸克/QQ 常见）→ 提示可用路径 */
-      if (ev && ev.error === 'service-not-allowed')
-        toast('此浏览器的实时语音服务被限制，请直接打字，或到录入页用「AI 录音转写」');
-      else toast('语音识别失败，请重试或直接打字');
+      /* 2026-12-04 主人定：输入法语音输入优先级最高，与录入页口径一致 */
+      if (ev && ev.error === 'service-not-allowed') {
+        try { ta.focus(); ta.click(); } catch (e) {}
+        toast('已定位输入框 → 点键盘麦克风说话');
+      }
+      else toast('点键盘麦克风说话，或直接打字');
     };
     try {
       yzRec.start(); yzRecOn = true;
