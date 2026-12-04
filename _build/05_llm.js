@@ -1158,10 +1158,11 @@
       yzHint(btn, yzMicHint());
       return;
     }
-    /* 强制复位：不依赖 onend（iOS Safari 挂起时它不来） */
+    /* 强制复位：不依赖 onend（iOS Safari 挂起时它不来）；停过的 SR 实例作废 → 置空，下次换新 */
     function yzOff() {
       yzRecOn = false;
       if (yzRec) { clearTimeout(yzRec._tol); try { yzRec.stop(); } catch (e) {} }
+      yzRec = null;
       clearTimeout(btn._hz);
       btn.textContent = '🎤 说话'; btn.style.background = ''; btn.style.color = '';
     }
@@ -1174,10 +1175,11 @@
         if (yzRecOn) { yzOff(); yzHint(btn, '🎤 点键盘麦克风说话', 3500); }
       }, 12000);
     }
-    if (!yzRec) {
-      /* 2026-12-04 主人定「英仔语音直接照搬主页面」：同一套被真机验证过的引擎——
-         for 从 e.resultIndex 起算（不从 0！否则一句话会被反复累加成好几句），
-         final 才写输入框，interim 不进输入框，onend 静音后自动重启保连续。UI 不变。 */
+    /* 2026-12-04 主人定「英仔语音直接照搬主页面」：resultIndex 起算（不从 0，否则一句话
+       反复累加成好几句）、final 才写输入框、interim 不进框、onend 自动重启保连续。UI 不变。
+       2026-12-04 主人反馈 iOS Safari「停止后再点无法转录」：iOS 上 SR 实例 stop 后作废，
+       同一实例再 start 不响应 → 每次开始 / onend 重启都换新实例（yzBuild 每次 new SR）。 */
+    function yzBuild() {
       yzRec = new SR(); yzRec.lang = 'zh-CN'; yzRec.continuous = true; yzRec.interimResults = true;
       yzRec.onresult = function (e) {
         yzTouch();
@@ -1193,7 +1195,7 @@
       yzRec.onstart = function () { yzTouch(); };
       yzRec.onend = function () {
         yzTouch();
-        if (yzRecOn) { try { yzRec.start(); } catch (x) {} }   /* 照搬主页面：静音重启保连续 */
+        if (yzRecOn) { yzBuild(); try { yzRec.start(); } catch (x) {} }   /* 静音重启：换新实例保连续 */
       };
       yzRec.onerror = function (ev) {
         var err = (ev && ev.error) || '';
@@ -1215,6 +1217,7 @@
         }
       };
     }
+    yzBuild();
     yzRecOn = true;
     try { yzRec.start(); } catch (e) { yzOff(); toast('无法启动语音识别，请点键盘麦克风说话'); return; }
     btn.textContent = '🎙 聆听中…点按停止';

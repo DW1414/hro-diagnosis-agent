@@ -24,7 +24,7 @@ const HTML='file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html');
   ok(!/for \(var i = 0; i < e\.results\.length; i\+\+\)/.test(llm),'不再用 i=0 全量遍历累加');
   ok(/if \(e\.results\[i\]\.isFinal\) fin \+= e\.results\[i\]\[0\]\.transcript;/.test(llm),'只有 final 才写入输入框');
   ok(/yzRec\._tol = setTimeout\(function \(\)/.test(llm) && /\}, 12000\)/.test(llm),'12 秒无回调硬超时存在');
-  ok(/if \(yzRecOn\) \{ try \{ yzRec\.start\(\); \} catch \(x\) \{\} \}/.test(llm),'onend 静音自动重启保连续');
+  ok(/if \(yzRecOn\) \{ yzBuild\(\); try \{ yzRec\.start\(\); \} catch \(x\) \{\} \}/.test(llm),'onend 静音自动重启保连续（换新实例）');
   ok(/function yzVoiceToggle/.test(built),'构建产物已含最新引擎（不是旧版本）');
 
   const ctx=await browser.newContext({viewport:{width:390,height:844},
@@ -39,11 +39,13 @@ const HTML='file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html');
     };
     function SR(){ this.onerror=null;this.onend=null;this.onstart=null;this.onresult=null; window.__srInst=this; }
     SR.prototype.start=function(){
-      window.__srStarted=true;
+      /* 模拟 iOS Safari 真脾气：停过的实例作废，同一实例再 start 直接抛 InvalidStateError */
+      if(this.__dead){ var e=new Error('InvalidStateError'); e.name='InvalidStateError'; throw e; }
+      window.__srStarted=true; window.__srCount=(window.__srCount||0)+1;
       if(window.__fireStart && this.onstart) this.onstart();
       // 其余回调默认沉默 —— 模拟 iOS Safari 会话挂起
     };
-    SR.prototype.stop=function(){ window.__srStopped=true; };
+    SR.prototype.stop=function(){ window.__srStopped=true; this.__dead=true; };
     window.webkitSpeechRecognition=SR; window.SpeechRecognition=SR;
   });
 
@@ -126,6 +128,25 @@ const HTML='file://'+path.resolve(__dirname,'..','ops-diagnosis-agent.html');
     window.__srStarted=false; window.__srInst.onend();
   });
   ok(await p5.evaluate(()=>!window.__srStarted),'场景E：用户已停止后 onend 不重启');
+
+  // 场景 F（iOS Safari 主诉）：停止后再次点击必须能转录 —— 旧实例作废，换新实例 start
+  const p6=await mkPage(false);
+  r=await p6.evaluate(()=>window.__srCount||0);
+  ok(r===1,'场景F：第一次点击启动实例 A（计数 '+r+'）');
+  await p6.evaluate(()=>{
+    var b=document.getElementById('yzMic');
+    b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));   // 停止（实例 A 作废）
+  });
+  r=await p6.evaluate(()=>({txt:document.getElementById('yzMic').textContent}));
+  ok(/说话/.test(r.txt)&&!/聆听/.test(r.txt),'场景F：停止后按钮复位（"'+r.txt+'"）');
+  await p6.evaluate(()=>{
+    var b=document.getElementById('yzMic');
+    b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));   // 第三次点击=再次开始
+  });
+  r=await p6.evaluate(()=>({n:window.__srCount||0,started:window.__srStarted,
+    txt:document.getElementById('yzMic').textContent}));
+  ok(r.n===2&&r.started,'场景F：再次点击换新实例并成功转录（实例数 '+r.n+'）');
+  ok(/聆听中/.test(r.txt),'场景F：按钮重新进入聆听中（"'+r.txt+'"）');
 
   console.log('\n通过 '+pass+' / 失败 '+fail);
   await browser.close();

@@ -1,7 +1,7 @@
 {
   "current": {
     "ver": "2.4.3",
-    "build": "321c69e3fac5728b"
+    "build": "aedb33d52f8b4b4e"
   },
   "releases": [
     {
@@ -367,6 +367,13 @@
       "build": "aadd75f5836b1bf1",
       "time": "2026-12-02 13:34:40",
       "bytes": 653148
+    },
+    {
+      "id": "v2.4.3-aedb33d52f8b4b4e",
+      "ver": "2.4.3",
+      "build": "aedb33d52f8b4b4e",
+      "time": "2026-12-04 19:58:18",
+      "bytes": 729907
     },
     {
       "id": "v2.4.3-b8a81777acac3204",

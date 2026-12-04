@@ -4021,14 +4021,16 @@ function initVoice(){
       toast('语音识别出错：'+msg);
       stopRec();
     };
-    rec.onend=function(){ if(recOn){ try{rec.start();}catch(x){} } else { $('live').style.display='none'; } };
+    /* 2026-12-04 主人反馈 iOS Safari「只能用一次，停止后再点无法转录」：iOS 上 SR 实例
+       stop() 后即作废，同一实例再 start() 不响应 → 静音 onend 重启也必须换新实例 */
+    rec.onend=function(){ if(recOn){ build(); try{rec.start();}catch(x){} } else { $('live').style.display='none'; } };
   }
   function startRec(){
     if(recOn) return;
     /* ① 先跑权限预检（granted 秒过 / prompt 触发原生弹窗 / denied 弹指引），
           通过后再启动识别（iOS 例外：SR 必须在手势内同步 start，Safari 自己管理权限弹窗） */
     var go=function(){
-      if(!rec) build();
+      build();   /* iOS Safari：停过的 SR 实例作废，每次开始都换新实例（2026-12-04 主人反馈） */
       recOn=true; try{ rec.start(); }catch(e){}
       $('live').style.display='flex'; $('liveText').textContent='正在聆听…';
       ['holdBtn','holdBtnM'].forEach(function(id){var e=$(id); if(e) e.classList.add('on');});
