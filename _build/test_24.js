@@ -13,6 +13,16 @@ const FILE = 'file:///' + path.resolve(__dirname, '..', 'ops-diagnosis-agent.htm
 const res = [];
 function ck(n, v, extra) { res.push([n, !!v]); console.log((v ? 'PASS ' : 'FAIL ') + n + (extra ? '  ' + extra : '')); }
 const wait = ms => new Promise(r => setTimeout(r, ms));
+/* 合成一段真 WAV（16 位 PCM 单声道），供语音转写用例使用——2026-12-04 起先解码才能转码，假字节过不去 */
+function wavBuf(sec, rate) {
+  const n = Math.round(sec * rate), bytes = 44 + n * 2, b = Buffer.alloc(bytes);
+  b.write('RIFF', 0); b.writeUInt32LE(bytes - 8, 4); b.write('WAVE', 8);
+  b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 8000), 44 + i * 2);
+  return b;
+}
 
 const TEXT = '走访客户：苏州精控电子有限公司。项目经理张伟经理介绍，现场一线员工流失率偏高，近三个月离职 28 人。'
   + '联系电话 13812345678。招聘交付不及时，客户多次投诉；考勤靠纸质签到，无系统留痕。';
@@ -276,32 +286,36 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
     const CFG_DS = JSON.stringify({ on: true, pid: 'deepseek', base: 'http://127.0.0.1:8899/v1',
       key: 'sk-ui-test', model: 'deepseek-chat', temp: 0.3, timeout: 60, mask: true });
     await p.evaluate(c => localStorage.setItem('opsdiag.llm', c), CFG_DS);
-    let asrSeen = null;
+    let asrSeen = null, asrCount = 0;
     await p.route('**/tools/asr', route => {
       if (route.request().method() === 'OPTIONS') {
         return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST,OPTIONS' } });
       }
+      asrCount++;
       asrSeen = { ct: route.request().headers()['content-type'] || '', auth: route.request().headers()['authorization'] || '' };
       route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
         body: JSON.stringify({ request_id: 'mock', text: '（模拟ASR转写）走访口述：现场安全制度健全。', duration_ms: 3200 }) });
     });
     const [chooser2] = await Promise.all([p.waitForEvent('filechooser'), p.click('#btnSttFile')]);
-    await chooser2.setFiles({ name: '音频示例.wav', mimeType: 'audio/wav', buffer: Buffer.from('RIFFfakewav') });
-    await wait(900);
+    await chooser2.setFiles({ name: '音频示例.wav', mimeType: 'audio/wav', buffer: wavBuf(0.4, 16000) });
+    await wait(1500);
     ck('20e DeepSeek 配置真正调用官方 /tools/asr（multipart + 带 Key，不再只读配置就拒绝）',
       !!asrSeen && /multipart\/form-data/.test(asrSeen.ct) && /Bearer/.test(asrSeen.auth));
     ck('20f ASR 结果回填且不再弹「仅支持 WAV/Opus」兼容提示', await p.evaluate(() => {
       const t = document.getElementById('sttTxt');
       const s = (document.getElementById('sttStage') || {}).textContent || '';
-      return !!t && t.value.indexOf('模拟ASR转写') >= 0 && s.indexOf('无法整段转写') < 0;
+      return !!t && t.value.indexOf('模拟ASR转写') >= 0 && s.indexOf('无法整段转写') < 0 && s.indexOf('仅支持 WAV') < 0;
     }));
     await p.evaluate(() => { const c = document.getElementById('sttClose'); if (c) c.click(); });
     await wait(200);
+    const asrBefore = asrCount;
     const [chooser3] = await Promise.all([p.waitForEvent('filechooser'), p.click('#btnSttFile')]);
     await chooser3.setFiles({ name: '录音.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('fakemp3') });
-    await wait(400);
-    ck('20g 非 WAV/Opus 文件明确提示格式要求（不发请求、不误导去调大小）', await p.evaluate(() =>
-      ((document.getElementById('sttStage') || {}).textContent || '').indexOf('16 位 PCM WAV') >= 0));
+    await wait(900);
+    ck('20g 解不开的音频如实说明「无法解码」（不发请求、不假装成功）', await p.evaluate(() => {
+      const s = (document.getElementById('sttStage') || {}).textContent || '';
+      return /无法解码|解不开/.test(s) && !document.getElementById('sttTxt');
+    }) && asrCount === asrBefore, 'asr 请求数 ' + asrCount);
     await p.evaluate(() => { const c = document.getElementById('sttClose'); if (c) c.click(); });
     await wait(200);
 

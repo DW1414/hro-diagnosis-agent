@@ -23,6 +23,7 @@ AI 本地代理 —— 给「运营诊断智能体」破解浏览器跨域（COR
     glm-       → https://open.bigmodel.cn/api/paas/v4
     hunyuan-   → https://api.hunyuan.cloud.tencent.com/v1
     /tools/asr → https://api.deepseek.com/v1/tools/asr（官方 ASR，multipart/form-data）
+    /audio/transcriptions → 原样透传到当前上游（智谱 GLM-ASR、OpenAI 兼容网关、本机 Ollama）
     其它       → 可用请求头 X-Target-Base 指定，缺省走 DeepSeek
 
 零依赖：仅用 Python 标准库（Python 3.7+）。停止服务：关闭窗口或按 Ctrl+C。
@@ -123,10 +124,18 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
         upstream, uname = pick_upstream(model, self.headers)
+        # 2026-12-04：语音类接口路径与 multipart 必须原样透传，不能写死 /chat/completions：
+        #   DeepSeek /v1/tools/asr、OpenAI 兼容（含智谱、本机 Ollama、自定义网关）/audio/transcriptions
         # 2026-12-01：DeepSeek 官方语音识别走独立路径 /v1/tools/asr（multipart/form-data），
-        # 路径与 Content-Type（含 boundary）必须原样透传，不能写死 /chat/completions + application/json
-        is_asr = self.path.rstrip("/").endswith("/tools/asr")
-        url = upstream.rstrip("/") + ("/tools/asr" if is_asr else "/chat/completions")
+        # 路径与 Content-Type（含 boundary）必须原样透传
+        p = self.path.split("?")[0].rstrip("/")
+        if p.endswith("/tools/asr"):
+            suffix = "/tools/asr"
+        elif p.endswith("/audio/transcriptions"):
+            suffix = "/audio/transcriptions"
+        else:
+            suffix = "/chat/completions"
+        url = upstream.rstrip("/") + suffix
         print("[proxy] model=%s -> %s (%s)" % (model or "-", url, uname))
 
         ctype_req = self.headers.get("Content-Type") or "application/json"

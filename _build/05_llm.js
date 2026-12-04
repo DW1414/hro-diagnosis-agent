@@ -883,7 +883,7 @@
     /* 未开启 AI 不弹右侧抽屉，改居中提示卡（主人 2026-11-12 定） */
     yzNeedCard('英仔 · AI 助手需要先开启 AI 大模型',
       why === 'stt'
-        ? '语音转写跟随已配置的服务商自动适配（DeepSeek 走官方 ASR、豆包多模态走音频直转，无需单独配置语音接口），请先完成服务商与 API Key 配置。'
+        ? '语音转写跟随已配置的服务商自动适配（DeepSeek 走官方 ASR、豆包/千问走音频直转、智谱走 GLM-ASR、本机 Ollama 与自定义网关走 OpenAI 兼容转写，无需单独配置语音接口），请先完成服务商与 API Key 配置。'
         : '完成服务商与 API Key 配置后即可随时与英仔对话，回答可并入补充信息参与诊断。');
     return false;
   }
@@ -895,28 +895,19 @@
     toast('已并入补充信息框，点 ▶ 重新诊断即可计入');
   }
 
-  /* ---------------- 语音文件转写（跟随大模型预设自动适配，2026-12-01 补 DeepSeek ASR） ----------------
-     · DeepSeek → 官方 ASR 独立接口 POST /v1/tools/asr（multipart/form-data，字段 file）：
-       仅 16 位 PCM WAV / Ogg Opus（按文件内容判断）、≤8 MiB、≤120 秒、上传≤10 分钟，
-       返回 {request_id,text,duration_ms}。官方文档 https://api-docs.deepseek.com/zh-cn/guides/asr/
-     · 豆包多模态（火山方舟）→ chat/completions + input_audio（base64、format 必填、
-       单文件 ≤25MB、音频 ≤120 分钟，支持 mp3/wav/aac/m4a 等）
-     · 其它文本模型无语音能力 → 弹指引，不硬调
-     · 浏览器直连官方 API 会被 CORS 拦，需经 llm_proxy.py（已支持透传 /tools/asr 与 multipart）
-     · 2026-12-04 主人需求：格式不符时自动转码。大模型只能"听"音频、不能输出音频文件，
-       因此转码由浏览器本地完成（decodeAudioData + OfflineAudioContext → 16kHz 单声道 16 位 PCM WAV），
-       再按当前服务商要求重投；不上传、不耗积分；400（位深/编码不合规）也会自动转码重试一次。 */
+  /* ---------------- 语音文件转写（跟随大模型预设自动适配；2026-12-04 扩到全部预设服务商 + 长音频切段） ----------------
+     通道与各家官方限制见下方 STT_ROUTE 注释。三条铁律：
+     ① 格式不符、体积超限、需要切段，一律由浏览器本地转成 16kHz 单声道 16 位 PCM WAV ——
+        大模型只能"听"音频、不能输出音频文件，转码不可能交给模型；本地做完不上传、不耗积分。
+     ② 长音频「本地切段 → 逐段转写 → 按序拼接」，切点落在停顿处；中途失败保留已完成部分。
+     ③ 没有语音通道的服务商（Kimi / 混元）如实说明并给替代，不硬调、不假装支持。
+     浏览器直连官方 API 会被 CORS 拦，需经 llm_proxy.py（已支持透传 /tools/asr、/audio/transcriptions 与 multipart）。 */
   var STT_COMPAT = {
     _else: '当前 AI 配置的服务商未接入语音转写通道。\n'
-      + '已支持：DeepSeek（16 位 PCM WAV / Ogg Opus，≤120 秒 / 8 MiB）与豆包多模态（mp3 / wav / m4a / aac）。\n'
-      + '请在 AI 配置中选择其一后再上传录音（其它格式会自动转码成对应服务商要求的格式）。'
+      + '已支持：DeepSeek（/tools/asr）、豆包多模态、通义千问（qwen3-asr-flash）、智谱 GLM-ASR、'
+      + '本机 Ollama 与 OpenAI 兼容网关。\n'
+      + '请在 AI 配置中选择其一后再上传录音（其它音频格式会自动转码、超长会自动切段）。'
   };
-  function sttChannel(c) {
-    var m = String(c.model || ''), b = String(c.base || ''), p = String(c.pid || '');
-    if (/doubao|seed|ep-|volces/i.test(m) || /volces/i.test(b) || /volc|doubao|ark/i.test(p)) return 'volc';
-    if (/deepseek/i.test(m) || /deepseek/i.test(b) || /deepseek/i.test(p)) return 'deepseek';
-    return '_else';
-  }
   function sttFmtOf(file) {
     var t = String(file.type || ''), n = String(file.name || '').toLowerCase();
     if (/mpeg/.test(t) || /\.mp3$/.test(n)) return 'mp3';
@@ -997,19 +988,18 @@
     }
     return new Blob([buf], { type: 'audio/wav' });
   }
-  /* 任意音频 → 16kHz 单声道 16 位 PCM WAV，返回 {blob,dur} */
+  /* 任意音频 → 16kHz 单声道 16 位 PCM WAV，返回 {blob,dur,rate,buf}（buf 供切段复用） */
   function sttToWav(file, rate) {
     return sttDecode(file).then(function (ab) {
       var dur = ab.duration || (ab.length / ab.sampleRate);
       return sttDown(ab, rate || 16000).then(function (r) {
-        return { blob: sttWav(r), dur: dur, rate: r.sampleRate };
+        return { blob: sttWav(r), dur: dur, rate: r.sampleRate, buf: r };
       });
     });
   }
-  function sttWavFile(file, blob) {
-    var nm = String(file.name || 'audio').replace(/\.[^.]+$/, '') + '_16k.wav';
+  function sttBlobFile(blob, nm) {
     try { return new File([blob], nm, { type: 'audio/wav' }); }
-    catch (e) { blob.name = nm; return blob; }   /* 老 Safari 无 File 构造函数 → 退化用带 name 的 Blob */
+    catch (e) { try { blob.name = nm; } catch (x) {} return blob; }
   }
   function sttOverlay(fname) {
     var ov = document.createElement('div');
@@ -1026,28 +1016,39 @@
       + '<button class="ancBtn gh" id="sttCancel" type="button">取消</button></div></div>';
     document.body.appendChild(ov);
     var fill = $('sttFill'), stage = $('sttStage'), body = $('sttBody'), btns = $('sttBtns');
+    /* 抽出结果区渲染：完成、以及「部分完成」共用（2026-12-04 长音频分段后中断也要保住已转写部分） */
+    function showText(txt, note) {
+      body.innerHTML = (note ? '<div style="font-size:11px;color:#ff8fa3;margin-bottom:6px">' + esc(note) + '</div>' : '')
+        + '<div style="font-size:11px;color:#9fb0c2;margin-bottom:6px">转写结果（可编辑）</div>'
+        + '<textarea id="sttTxt" style="width:100%;min-height:110px;box-sizing:border-box;border-radius:10px;'
+        + 'border:1px solid rgba(232,197,132,.3);background:rgba(6,16,24,.75);color:#f4f7ff;padding:9px 10px;font-size:12.5px;line-height:1.7">' + esc(txt) + '</textarea>'
+        + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">'
+        + '<button class="ancBtn" id="sttToTx" type="button">并入走访口述</button>'
+        + '<button class="ancBtn gh" id="sttToSup" type="button">并入补充信息</button></div>';
+      btns.innerHTML = '<button class="ancBtn gh" id="sttClose" type="button">关闭</button>';
+      $('sttClose').onclick = function () { ov.remove(); };
+      $('sttToTx').onclick = function () {
+        var ta = $('tx'); if (!ta) return;
+        var v = String($('sttTxt').value || '').trim();
+        ta.value = (String(ta.value || '').replace(/\s+$/, '') ? String(ta.value).replace(/\s+$/, '') + '\n' : '') + v;
+        toast('已并入走访口述框，点 ▶ 生成诊断即可计入'); ov.remove();
+      };
+      $('sttToSup').onclick = function () {
+        aiAppendAns(String($('sttTxt').value || '').trim()); ov.remove();
+      };
+    }
     var api = {
       ov: ov,
       progress: function (p, txt) { fill.style.width = Math.max(0, Math.min(100, p)) + '%'; if (txt) stage.textContent = txt; },
       done: function (txt) {
         fill.style.width = '100%'; stage.textContent = '转写完成，共 ' + txt.length + ' 字';
-        body.innerHTML = '<div style="font-size:11px;color:#9fb0c2;margin-bottom:6px">转写结果（可编辑）</div>'
-          + '<textarea id="sttTxt" style="width:100%;min-height:110px;box-sizing:border-box;border-radius:10px;'
-          + 'border:1px solid rgba(232,197,132,.3);background:rgba(6,16,24,.75);color:#f4f7ff;padding:9px 10px;font-size:12.5px;line-height:1.7">' + esc(txt) + '</textarea>'
-          + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">'
-          + '<button class="ancBtn" id="sttToTx" type="button">并入走访口述</button>'
-          + '<button class="ancBtn gh" id="sttToSup" type="button">并入补充信息</button></div>';
-        btns.innerHTML = '<button class="ancBtn gh" id="sttClose" type="button">关闭</button>';
-        $('sttClose').onclick = function () { ov.remove(); };
-        $('sttToTx').onclick = function () {
-          var ta = $('tx'); if (!ta) return;
-          var v = String($('sttTxt').value || '').trim();
-          ta.value = (String(ta.value || '').replace(/\s+$/, '') ? String(ta.value).replace(/\s+$/, '') + '\n' : '') + v;
-          toast('已并入走访口述框，点 ▶ 生成诊断即可计入'); ov.remove();
-        };
-        $('sttToSup').onclick = function () {
-          aiAppendAns(String($('sttTxt').value || '').trim()); ov.remove();
-        };
+        showText(txt, '');
+      },
+      /* 分段转写中途失败：保留已完成文本，别让已花的额度白费 */
+      partial: function (txt, note) {
+        fill.style.width = '100%';
+        stage.innerHTML = '<span style="color:#ffd479">部分完成，共 ' + txt.length + ' 字（后续段未成功）</span>';
+        showText(txt, note);
       },
       fail: function (msg) {
         stage.innerHTML = '<span style="color:#ff8fa3">' + esc(msg) + '</span>';
@@ -1061,173 +1062,305 @@
   /* ---------------- DeepSeek 官方语音识别 /v1/tools/asr（2026-12-01 补，主人「符合格式仍无法转录」） ----------------
      官方文档：multipart/form-data 字段 file；16 位 PCM WAV（8k/16k/22.05k/24k/32k/44.1k/48kHz）
      或 Ogg Opus；≤8 MiB、≤120 秒、上传 ≤10 分钟；返回 {request_id,text,duration_ms} */
-  var ASR_ERR = {
-    400: '音频不是 16 位 PCM WAV / Ogg Opus，或缺少 file 字段（400）。请转成 16 位 PCM WAV（采样率 8k–48kHz）后重试',
-    401: 'API Key 无效或缺失（401），请在 AI 配置里检查密钥',
-    408: '上传未在 10 分钟内完成（408），请检查网络后重试',
-    413: '文件大于 8 MiB（413），请切分或压缩后再上传',
-    429: '账号并发请求数超限（429），请稍后重试',
-    503: 'DeepSeek 语音服务繁忙（503），请稍后重试',
-    504: '识别超时（504），音频请控制在 120 秒内或切分后重试'
+  /* ---------------- 语音转写通道矩阵（2026-12-04：覆盖全部预设服务商 + 长音频自动切段） ----------------
+     各通道能力以官方文档为准（2026-12 核对）：
+       DeepSeek    POST /v1/tools/asr（multipart file）：16 位 PCM WAV / Ogg Opus，≤120 秒、≤8 MiB
+       豆包方舟     chat/completions + input_audio（base64）：mp3/wav/m4a/aac，≤25MB，本身支持长音频
+       通义千问     compatible-mode chat/completions + input_audio：qwen3-asr-flash 单次 ≤5 分钟 / ≤10MB
+       智谱 GLM    POST /api/paas/v4/audio/transcriptions（multipart file + model=glm-asr-2512）：≤30 秒、≤25MB，支持 prev 上文
+       本机 Ollama  /v1/audio/transcriptions（新版自带的音频模型），WAV 可到 2 小时
+       自定义网关  按 OpenAI 兼容 /v1/audio/transcriptions 走（whisper 类）
+       Kimi / 混元  没有与「对话密钥」通用的转写通道 → 如实说明，不硬调、不假装支持
+     长音频统一「本地切段 → 逐段转写 → 按序拼接」：
+       段长按各通道上限留足裕量；切点在该点前 1.5 秒内找能量最低处，尽量落在停顿上；
+       中途某段失败 → 保留已转写部分（partial），不白花额度。 */
+  var STT_ASK = '请把这段音频完整转写为文字。要求：① 只输出转写文本本身，不要任何说明、总结或评论；'
+    + '② 保留口语中的关键数字、时间与职务称呼；③ 无法辨认的片段用「（听不清）」标注。';
+  var STT_ROUTE = {
+    deepseek: { nm: 'DeepSeek 语音识别', ch: 'deepseek', seg: 110, maxBytes: 8 * 1048576 },
+    volc:     { nm: '豆包多模态', ch: 'volc', seg: 600, maxBytes: 25 * 1048576 },
+    qwen:     { nm: '通义千问 Qwen3-ASR', ch: 'qwen', seg: 280, maxBytes: 10 * 1048576 },
+    glm:      { nm: '智谱 GLM-ASR', ch: 'glm', seg: 28, maxBytes: 25 * 1048576 },
+    ollama:   { nm: '本机 Ollama 转写', ch: 'openai', seg: 0, maxBytes: 512 * 1048576 },
+    custom:   { nm: '自定义网关转写', ch: 'openai', seg: 600, maxBytes: 25 * 1048576 }
   };
-  function sttDeepseekAsr(file, ov, c, opt) {
-    var retried = !!(opt && opt.retried);
-    var n = String(file.name || '').toLowerCase(), t = String(file.type || '');
-    var isWav = /\.wav$/.test(n) || /wav/.test(t);
-    var isOpus = /\.(ogg|opus|webm)$/.test(n) || /opus|ogg|webm/.test(t);
-    if (!isWav && !isOpus) {
-      if (!retried) { sttAutoConv(file, ov, c, 'deepseek'); return; }
-      ov.fail('DeepSeek 语音识别只收 16 位 PCM WAV 或 Ogg Opus（按文件内容判断），自动转码后仍不是这两种格式。'
-        + '请把录音转成 16 位 PCM WAV（单/双声道、采样率 8k–48kHz）后再上传。');
-      return;
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      ov.fail('文件超过 8 MiB（DeepSeek 语音识别上限），单次音频最长 120 秒。请切分或压缩后再上传。');
-      return;
-    }
-    ov.progress(15, '上传音频到 DeepSeek 语音识别…');
-    var fd = new FormData();
-    fd.append('file', file, file.name || 'audio.wav');
-    var xhr = new XMLHttpRequest(); ov.xhr = xhr;
-    var base = String(c.base || 'https://api.deepseek.com/v1').replace(/\/+$/, '');
-    var url = /\/tools\/asr$/.test(base) ? base : base + '/tools/asr';
-    xhr.open('POST', url, true);
-    xhr.setRequestHeader('Authorization', 'Bearer ' + String(c.key || '').trim());
-    /* 不手写 Content-Type：让浏览器自动带 multipart/form-data; boundary=… */
-    xhr.timeout = Math.max(600, Number(c.timeout) || 60) * 1000;   /* 官方上传窗口 10 分钟 */
-    xhr.onload = function () {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        var txt = '';
-        try { var j = JSON.parse(xhr.responseText); txt = j && j.text ? j.text : ''; } catch (e) {}
-        txt = String(txt || '').trim();
-        if (txt) ov.done(txt);
-        else ov.fail('接口未返回转写文字（HTTP ' + xhr.status + '）。请确认音频为 16 位 PCM WAV / Ogg Opus 且不超 120 秒。');
-      } else {
-        /* 400 多为「WAV 位深/编码不合规」（如 24 位、32 位浮点）——本地自动转成 16 位 PCM 再试一次 */
-        if (xhr.status === 400 && !retried) { sttAutoConv(file, ov, c, 'deepseek'); return; }
-        var m = ASR_ERR[xhr.status] || ('转写失败（HTTP ' + xhr.status + '）');
-        try { var e2 = JSON.parse(xhr.responseText); if (e2 && e2.error && e2.error.message) m += '：' + e2.error.message; } catch (e) {}
-        ov.fail(m);
-      }
-    };
-    xhr.onerror = function () {
-      ov.fail('网络错误：多为浏览器跨域（CORS）被拦。请运行最新版 llm_proxy.py，接口地址填 http://127.0.0.1:8787/v1');
-    };
-    xhr.ontimeout = function () {
-      ov.fail('转写超时：单次音频最长 120 秒、上传需 10 分钟内完成。请切分音频或检查网络。');
-    };
-    ov.progress(30, 'DeepSeek 正在识别…');
-    xhr.send(fd);
+  var STT_NA = {
+    kimi: 'Kimi 月之暗面暂未开放语音转写 API（Kimi-Audio 只是开源权重模型，需自己部署）。\n'
+      + '请把 AI 配置换成豆包多模态 / 通义千问 / 智谱 GLM / DeepSeek 之一；'
+      + '若你有 OpenAI 兼容的转写网关，填到「自定义」里即可直接调用。',
+    hunyuan: '腾讯混元的语音识别走腾讯云 TokenHub（tokenhub.tencentmaas.com），要单独开通、单独密钥，和这里的对话密钥不通用。\n'
+      + '请把 AI 配置换成豆包多模态 / 通义千问 / 智谱 GLM / DeepSeek；'
+      + '若已开通 TokenHub，把它的兼容网关地址与密钥填到「自定义」里即可。',
+    _else: STT_COMPAT._else
+  };
+  function sttRouteOf(c) {
+    var m = String(c.model || ''), b = String(c.base || ''), p = String(c.pid || '');
+    if (p === 'kimi' || /moonshot/i.test(m) || /moonshot/i.test(b)) return { id: 'kimi', na: STT_NA.kimi };
+    if (p === 'hunyuan' || /hunyuan/i.test(m) || /hunyuan/i.test(b)) return { id: 'hunyuan', na: STT_NA.hunyuan };
+    if (/volces|doubao|ark/i.test(b) || /volc|doubao|ark/i.test(p) || /doubao|seed|^ep-/i.test(m)) return sttSpec('volc');
+    if (/deepseek/i.test(m) || /deepseek/i.test(b) || /deepseek/i.test(p)) return sttSpec('deepseek');
+    if (p === 'qwen' || /dashscope|aliyuncs/i.test(b) || /qwen|qwq/i.test(m)) return sttSpec('qwen');
+    if (p === 'glm' || /bigmodel/i.test(b) || /glm/i.test(m)) return sttSpec('glm');
+    if (p === 'ollama' || /11434/.test(b)) return sttSpec('ollama');
+    if (p === 'custom') return sttSpec('custom');
+    if (/localhost|127\.0\.0\.1/i.test(b)) return sttSpec('ollama');
+    return { id: '_else', na: STT_NA._else };
   }
-  /* 统一入口：按已配置服务商路由；格式不符一律先本地转码，不让主人手动转 */
-  function sttUpload(file) {
-    var c = cfg(), ch = sttChannel(c);
-    var ov = sttOverlay(file.name || '语音文件');
-    /* 2026-12-01：DeepSeek 配置不再「只读配置就拒绝」，真正调用官方 ASR 接口 */
-    if (ch === 'deepseek') { sttDeepseekAsr(file, ov, c); return; }
-    if (ch !== 'volc') {
-      ov.fail(STT_COMPAT._else);
-      return;
-    }
-    var fmt = sttFmtOf(file);
-    if (!fmt) { sttAutoConv(file, ov, c, 'volc'); return; }   /* 2026-12-04：格式不符自动转码 */
-    if (file.size > 25 * 1024 * 1024) { sttAutoConv(file, ov, c, 'volc'); return; }   /* 过大 → 转码顺带压小 */
-    sttVolcSend(file, ov, c, fmt);
+  function sttSpec(id) {
+    var s = STT_ROUTE[id];
+    return { id: id, nm: s.nm, ch: s.ch, seg: s.seg, maxBytes: s.maxBytes };
   }
-  /* 自动转码：任意音频 → 16kHz 单声道 16 位 PCM WAV → 按目标服务商重投（2026-12-04 主人需求） */
-  function sttAutoConv(file, ov, c, ch) {
-    var who = (ch === 'deepseek') ? 'DeepSeek 语音识别' : '豆包多模态';
-    ov.progress(6, '格式与 ' + who + ' 要求不符，正在本地转码…');
-    sttToWav(file, 16000).then(function (r) {
-      var nf = sttWavFile(file, r.blob);
-      var sec = Math.max(1, Math.round(r.dur || 0));
-      if (ch === 'deepseek') {
-        if (r.dur > 120) {
-          ov.fail('转码后音频约 ' + sec + ' 秒，超过 DeepSeek 单次 120 秒上限。请切分成多段再上传，'
-            + '或改用豆包多模态服务商（单段最长 120 分钟）。');
-          return;
-        }
-        if (nf.size > 8 * 1024 * 1024) {
-          ov.fail('转码后仍有 ' + (nf.size / 1048576).toFixed(1) + ' MB，超过 DeepSeek 8 MiB 上限，请切分后再上传。');
-          return;
-        }
-        ov.progress(12, '已转成 ' + sec + ' 秒 / 16kHz WAV，正在上传…');
-        sttDeepseekAsr(nf, ov, c, { retried: true });
-        return;
+  /* 从响应里刨文字：ASR 接口给 {text}，chat 兼容接口给 choices[0].message.content（可能是数组） */
+  function sttJsonText(raw) {
+    var s = '';
+    try {
+      var j = JSON.parse(raw);
+      if (j && typeof j.text === 'string') s = j.text;
+      if (!s && j && j.choices && j.choices[0]) {
+        var ct = j.choices[0].message && j.choices[0].message.content;
+        if (Array.isArray(ct)) { s = ct.map(function (x) { return (x && (x.text || x.content)) || ''; }).join(''); }
+        else if (typeof ct === 'string') s = ct;
       }
-      if (nf.size > 25 * 1024 * 1024) {
-        ov.fail('转码后仍有 ' + (nf.size / 1048576).toFixed(1) + ' MB，超过大模型语音接口 25MB 上限，请切分后再上传。');
-        return;
-      }
-      ov.progress(12, '已转成 ' + sec + ' 秒 / 16kHz WAV，正在上传…');
-      sttVolcSend(nf, ov, c, 'wav');
-    }, function (why) {
-      ov.fail('这个音频在浏览器里解不开（' + why + '），无法自动转码。\n'
-        + (ch === 'deepseek'
-          ? 'DeepSeek 只收 16 位 PCM WAV / Ogg Opus：请先用录音笔/电脑自带工具转成 WAV 再上传；'
-            + '或把 AI 配置换成豆包多模态服务商，它可直接读 mp3 / m4a / aac。'
-          : '豆包多模态支持 mp3 / wav / m4a / aac，请转成以上格式后再上传。'));
+      if (!s && j && j.output && j.output.text) s = j.output.text;
+    } catch (e) {}
+    return String(s || '').trim();
+  }
+  function sttErrMsg(status, raw, map) {
+    var m = (map && map[status]) || ('转写失败（HTTP ' + status + '）');
+    try {
+      var j = JSON.parse(raw);
+      var em = j && j.error && (j.error.message || j.error.code);
+      if (em) m += '：' + em;
+    } catch (e) {}
+    return m;
+  }
+  /* 统一 XHR：返回 {status,text}；错误信息按「能落地的动作」写，不丢专业术语 */
+  function sttXhr(opt) {
+    return new Promise(function (res, rej) {
+      var x = new XMLHttpRequest();
+      if (opt.ov) opt.ov.xhr = x;
+      x.open(opt.method || 'POST', opt.url, true);
+      var h = opt.headers || {}, k;
+      for (k in h) if (h[k]) x.setRequestHeader(k, h[k]);
+      x.timeout = opt.timeout || 120000;
+      x.onload = function () { res({ status: x.status, text: x.responseText || '' }); };
+      x.onerror = function () {
+        rej('网络错误：多为浏览器跨域（CORS）被拦。请运行最新版 llm_proxy.py，接口地址填 http://127.0.0.1:8787/v1');
+      };
+      x.ontimeout = function () { rej('转写超时：录音太长时请切分成多段分别上传，或检查网络。'); };
+      x.send(opt.body);
     });
   }
-  function sttVolcSend(file, ov, c, fmt) {
-    if (file.size > 25 * 1024 * 1024) {
-      ov.fail('文件超过 25MB（大模型语音接口单文件上限），请切分后上传。');
-      return;
-    }
-    ov.progress(10, '读取音频文件…');
-    var rd = new FileReader();
-    rd.onerror = function () { ov.fail('读取音频文件失败，请重试。'); };
-    rd.onload = function () {
-      var dataUrl = String(rd.result || '');
-      var b64 = dataUrl.split(',')[1] || '';
-      if (!b64) { ov.fail('音频编码失败，请重试或换一个文件。'); return; }
+  function sttB64(blob) {
+    return new Promise(function (res, rej) {
+      var rd = new FileReader();
+      rd.onerror = function () { rej('读取音频文件失败，请重试。'); };
+      rd.onload = function () {
+        var d = String(rd.result || ''), b = d.split(',')[1] || '';
+        if (!b) { rej('音频编码失败，请重试或换一个文件。'); return; }
+        res(b);
+      };
+      rd.readAsDataURL(blob);
+    });
+  }
+  var ASR_ERR = {
+    400: '音频格式/位深不合规，或缺少 file 字段（400）。本程序会自动转成 16 位 PCM WAV，仍报 400 请换一个录音文件',
+    401: 'API Key 无效或缺失（401），请在 AI 配置里检查密钥',
+    408: '上传未在 10 分钟内完成（408），请检查网络后重试',
+    413: '文件超过单段上限（413），请切分后再上传',
+    429: '账号并发请求数超限（429），请稍后重试',
+    503: '语音服务繁忙（503），请稍后重试',
+    504: '识别超时（504），请切分后重试'
+  };
+  function sttAsrDeepseek(file, c, ctx) {
+    var fd = new FormData();
+    fd.append('file', file, file.name || 'audio.wav');
+    var base = String(c.base || 'https://api.deepseek.com/v1').replace(/\/+$/, '');
+    var url = /\/tools\/asr$/.test(base) ? base : base + '/tools/asr';
+    return sttXhr({
+      url: url, headers: { Authorization: 'Bearer ' + String(c.key || '').trim() },
+      body: fd, timeout: Math.max(600, Number(c.timeout) || 60) * 1000, ov: ctx.ov
+    }).then(function (r) {
+      if (r.status >= 200 && r.status < 300) {
+        var t = sttJsonText(r.text);
+        if (t) return t;
+        throw '接口未返回转写文字（HTTP ' + r.status + '）。请确认音频不超 120 秒，或切分后重试。';
+      }
+      throw sttErrMsg(r.status, r.text, ASR_ERR);
+    });
+  }
+  function sttAsrChat(file, c, ctx, model, withDataUri, opt) {
+    return sttB64(file).then(function (b64) {
+      var ia = withDataUri ? { data: 'data:audio/wav;base64,' + b64 } : { data: b64, format: sttFmtOf(file) || 'wav' };
       var body = {
-        model: String(c.model || ''),
+        model: model,
         messages: [{ role: 'user', content: [
-          { type: 'input_audio', input_audio: { data: b64, format: fmt } },
-          { type: 'text', text: '请把这段音频完整转写为文字。要求：① 只输出转写文本本身，不要任何说明、总结或评论；'
-            + '② 保留口语中的关键数字、时间与职务称呼；③ 无法辨认的片段用「（听不清）」标注。' }
+          { type: 'input_audio', input_audio: ia },
+          { type: 'text', text: STT_ASK }
         ] }],
         temperature: 0
       };
-      var xhr = new XMLHttpRequest();
-      ov.xhr = xhr;
-      xhr.open('POST', String(c.base || '').replace(/\/+$/, '') + '/chat/completions', true);
-      xhr.setRequestHeader('Authorization', 'Bearer ' + String(c.key || '').trim());
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.timeout = Math.max(300, Number(c.timeout) || 60) * 1000;   /* 整段录音转写耗时较长 */
-      var p = 55, fake = null;
-      ov.progress(20, '音频已交给英仔，正在转写…');
-      var words = ['正在识别人声…', '正在断句与标点…', '正在整理成文字…'];
-      var wi = 0;
-      fake = setInterval(function () {
-        if (p < 92) { p += 2; ov.progress(p, words[Math.min(wi++, words.length - 1)]); }
-      }, 1200);
-      xhr.onload = function () {
-        if (fake) clearInterval(fake);
-        if (xhr.status >= 200 && xhr.status < 300) {
-          var t = '';
-          try { var j = JSON.parse(xhr.responseText); t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || ''; } catch (e) {}
-          t = String(t || '').trim();
-          if (t) ov.done(t);
-          else ov.fail('接口未返回文字（HTTP ' + xhr.status + '）。请确认模型支持语音输入（如 doubao-seed-2-1-lite），或稍后重试。');
-        } else {
-          var m = '转写失败（HTTP ' + xhr.status + '）';
-          try { var e2 = JSON.parse(xhr.responseText); if (e2 && e2.error && e2.error.message) m += '：' + e2.error.message; } catch (e) {}
-          ov.fail(m);
-        }
-      };
-      xhr.onerror = function () {
-        if (fake) clearInterval(fake);
-        ov.fail('网络错误：多为浏览器跨域（CORS）被拦。建议运行本地代理 llm_proxy.py，接口地址填 http://127.0.0.1:8787/v1');
-      };
-      xhr.ontimeout = function () {
-        if (fake) clearInterval(fake);
-        ov.fail('转写超时：录音太长时请切分成多段分别上传。');
-      };
-      xhr.send(JSON.stringify(body));
-    };
-    rd.readAsDataURL(file);
+      if (opt && opt.asr) body.asr_options = opt.asr;
+      return sttXhr({
+        url: String(c.base || '').replace(/\/+$/, '') + '/chat/completions',
+        headers: { Authorization: 'Bearer ' + String(c.key || '').trim(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), timeout: Math.max(300, Number(c.timeout) || 60) * 1000, ov: ctx.ov
+      });
+    }).then(function (r) {
+      if (r.status >= 200 && r.status < 300) {
+        var t = sttJsonText(r.text);
+        if (t) return t;
+        throw '接口未返回文字（HTTP ' + r.status + '）。请确认该模型支持语音输入后再试。';
+      }
+      if (r.status === 400 && ctx.prev) throw '这一段被服务端拒收（400）：' + sttErrMsg(400, r.text, {});
+      throw sttErrMsg(r.status, r.text, {});
+    });
+  }
+  function sttAsrGlm(file, c, ctx) {
+    var fd = new FormData();
+    fd.append('model', 'glm-asr-2512');
+    fd.append('stream', 'false');
+    if (ctx && ctx.prev) fd.append('prompt', String(ctx.prev).slice(-800));   /* 官方支持用它带上文，衔接更顺 */
+    fd.append('file', file, file.name || 'audio.wav');
+    var base = String(c.base || 'https://open.bigmodel.cn/api/paas/v4').replace(/\/+$/, '');
+    var url = /audio\/transcriptions$/.test(base) ? base : base + '/audio/transcriptions';
+    return sttXhr({
+      url: url, headers: { Authorization: 'Bearer ' + String(c.key || '').trim() },
+      body: fd, timeout: Math.max(180, Number(c.timeout) || 60) * 1000, ov: ctx.ov
+    }).then(function (r) {
+      if (r.status >= 200 && r.status < 300) {
+        var t = sttJsonText(r.text);
+        if (t) return t;
+        throw '接口未返回文字（HTTP ' + r.status + '）。请确认已开通 GLM-ASR 且每段不超 30 秒。';
+      }
+      throw sttErrMsg(r.status, r.text, {
+        401: '智谱密钥无效或未开通 GLM-ASR（401）',
+        413: '这一段超过 25MB（413），请切分后再试'
+      });
+    });
+  }
+  function sttAsrOpenai(file, c, ctx) {
+    var fd = new FormData();
+    fd.append('model', String(c.model || 'whisper-1'));
+    fd.append('response_format', 'json');
+    if (ctx && ctx.prev) fd.append('prompt', String(ctx.prev).slice(-800));
+    fd.append('file', file, file.name || 'audio.wav');
+    var base = String(c.base || '').replace(/\/+$/, '');
+    var url = /audio\/transcriptions$/.test(base) ? base : base + '/audio/transcriptions';
+    return sttXhr({
+      url: url, headers: { Authorization: 'Bearer ' + String(c.key || '').trim() },
+      body: fd, timeout: Math.max(300, Number(c.timeout) || 60) * 1000, ov: ctx.ov
+    }).then(function (r) {
+      if (r.status >= 200 && r.status < 300) {
+        var t = sttJsonText(r.text);
+        if (t) return t;
+        throw '接口未返回文字（HTTP ' + r.status + '）。本机 Ollama 请先 pull 一个音频模型（如 lfm3-audio）。';
+      }
+      throw sttErrMsg(r.status, r.text, {
+        404: '接口不存在（404）：该地址不支持 /audio/transcriptions。自定义网关请填到 /v1 一级',
+        413: '这一段超过单段上限（413），请切分后再试'
+      });
+    });
+  }
+  function sttSegSend(spec, file, c, ctx) {
+    if (spec.ch === 'deepseek') return sttAsrDeepseek(file, c, ctx);
+    if (spec.ch === 'volc') return sttAsrChat(file, c, ctx, String(c.model || ''), false, null);
+    if (spec.ch === 'qwen') {
+      /* 系统对话模型（qwen-plus）不能转写，统一用官方 ASR 模型；走自建兼容网关时用用户填的模型名 */
+      var m = /dashscope|aliyuncs/i.test(String(c.base || '')) ? 'qwen3-asr-flash' : (String(c.model || '') || 'qwen3-asr-flash');
+      return sttAsrChat(file, c, ctx, m, true, { asr: { language: 'zh', enable_itn: true } });
+    }
+    if (spec.ch === 'glm') return sttAsrGlm(file, c, ctx);
+    return sttAsrOpenai(file, c, ctx);
+  }
+  /* ---- 切段：从尾部往前切，每段必不超上限；切点在目标点前后找 20ms 最低能量帧，落在停顿处 ---- */
+  function sttQuietIn(d, rate, from, to) {
+    var w = Math.round(0.02 * rate);
+    var lo = Math.max(0, Math.floor(from * rate)), hi = Math.floor(to * rate);
+    var best = lo, be = Infinity, i, j, s, v;
+    for (i = lo; i + w <= hi; i += w) {
+      s = 0;
+      for (j = 0; j < w; j += 4) { v = d[i + j] || 0; s += v * v; }
+      if (s < be) { be = s; best = i; }
+    }
+    return best / rate;
+  }
+  function sttCuts(ab, seg) {
+    var dur = ab.duration || (ab.length / ab.sampleRate);
+    if (!seg || dur <= seg + 1.5) return [{ s: 0, e: dur }];
+    var d = ab.getChannelData(0), rate = ab.sampleRate;
+    var back = Math.min(1.5, seg * 0.15);      /* 允许切点前后各偏移 back（各通道 seg 已对官方上限留了裕量） */
+    var n = Math.ceil(dur / seg), out = [], end = dur, k;
+    for (k = 0; k < n + 2; k++) {
+      var st = end - seg;
+      if (st <= 0.05) break;
+      var lo = Math.max(0, st - back), hi = Math.min(end - 0.3, st + back);
+      var c = (hi > lo + 0.05) ? sttQuietIn(d, rate, lo, hi) : st;
+      if (!(c > 0.05) || !(c < end - 0.5)) c = st;
+      out.unshift({ s: c, e: end }); end = c;
+    }
+    out.unshift({ s: 0, e: end });
+    return out;
+  }
+  function sttSliceFile(ab, s, e, nm0, idx) {
+    var rate = ab.sampleRate;
+    var a = Math.max(0, Math.floor(s * rate)), b = Math.min(ab.length, Math.ceil(e * rate));
+    var n = Math.max(1, b - a), src = ab.getChannelData(0);
+    var chunk = new Float32Array(n), i;
+    for (i = 0; i < n; i++) chunk[i] = src[a + i] || 0;
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var oc = new OAC(1, n, rate);
+    var buf = oc.createBuffer(1, n, rate);
+    if (buf.copyToChannel) buf.copyToChannel(chunk, 0); else buf.getChannelData(0).set(chunk);
+    return sttBlobFile(sttWav(buf), nm0 + '_p' + (idx + 1) + '.wav');
+  }
+  /* 准备待发片段：能不转码就不转（格式对、体积达标），其余一律统一成 16kHz WAV 再按上限切 */
+  function sttPrep(file, ov, c, spec) {
+    var n = String(file.name || '').toLowerCase(), t = String(file.type || '');
+    var isWav = /\.wav$/.test(n) || /wav/i.test(t);
+    var fmtOk = !!sttFmtOf(file), small = file.size <= spec.maxBytes;
+    if (!spec.seg && small && (isWav || fmtOk)) return Promise.resolve({ segs: [{ file: file }] });
+    if (spec.ch === 'volc' && fmtOk && small) return Promise.resolve({ segs: [{ file: file }] });
+    ov.progress(6, '本地转码为 16kHz WAV' + (spec.seg ? '（超过单段上限会自动切段）' : '') + '…');
+    return sttToWav(file, 16000).then(function (r) {
+      var parts = sttCuts(r.buf, spec.seg || 0);
+      var nm0 = String(file.name || 'audio').replace(/\.[^.]+$/, '');
+      var segs = [], i;
+      if (parts.length <= 1) segs.push({ file: sttBlobFile(r.blob, nm0 + '_16k.wav') });
+      else for (i = 0; i < parts.length; i++) segs.push({ file: sttSliceFile(r.buf, parts[i].s, parts[i].e, nm0, i) });
+      return { segs: segs, dur: r.dur, cut: parts.length };
+    });
+  }
+  /* 统一调度：准备 → 逐段发送 → 拼接；任一段失败保留已完成部分 */
+  function sttRun(file, ov, c, spec) {
+    sttPrep(file, ov, c, spec).then(function (job) {
+      var segs = job.segs, n = segs.length, i = 0, got = [];
+      var sec = Math.max(0, Math.round(job.dur || 0));
+      function step() {
+        if (i >= n) { ov.progress(100, ''); ov.done(got.join('\n')); return; }
+        var head = n > 1
+          ? ('第 ' + (i + 1) + '/' + n + ' 段转写中…' + (sec ? '（全长约 ' + sec + ' 秒）' : ''))
+          : ('正在转写…' + (sec ? '（约 ' + sec + ' 秒）' : ''));
+        ov.progress(8 + Math.round(88 * i / n), head);
+        sttSegSend(spec, segs[i].file, c, { ov: ov, prev: got.join('\n'), i: i }).then(function (txt) {
+          got.push(String(txt || '').trim()); i++; step();
+        }, function (why) {
+          var doneTxt = got.join('\n');
+          if (doneTxt) ov.partial(doneTxt, '第 ' + (i + 1) + '/' + n + ' 段失败：' + why);
+          else ov.fail(why);
+        });
+      }
+      step();
+    }, function (why) {
+      ov.fail(why);
+    });
+  }
+  /* 统一入口：按已配置服务商路由；不支持的直接给准确指引，不硬调 */
+  function sttUpload(file) {
+    var c = cfg(), spec = sttRouteOf(c);
+    var ov = sttOverlay(file.name || '语音文件');
+    if (spec.na) { ov.fail(spec.na); return; }
+    sttRun(file, ov, c, spec);
   }
   function sttPick() {
     if (!aiReady('stt')) return;   /* 未开启 AI → 居中提醒（主人 2026-11-30 定） */
@@ -1461,8 +1594,9 @@
   window.__llm = {
     maybeAuto: maybeAuto, autoDiagnose: autoDiagnose, openConfig: openConfig, aiAsk: aiAsk,
     aiGapFor: aiGapFor, sttPick: sttPick,
-    /* 2026-12-04：语音转写与自动转码开放给专项测试 */
-    sttUpload: sttUpload, sttAutoConv: sttAutoConv, sttToWav: sttToWav, sttFmtOf: sttFmtOf,
+    /* 2026-12-04：语音转写与自动转码/切段开放给专项测试 */
+    sttUpload: sttUpload, sttRun: sttRun, sttPrep: sttPrep, sttCuts: sttCuts,
+    sttToWav: sttToWav, sttFmtOf: sttFmtOf, sttRouteOf: sttRouteOf,
     chat: chat, cfg: cfg, mask: mask, unmask: unmask, jsonOf: jsonOf,
     preRead: preRead, preCoverage: preCoverage,
     close: closeDrawer, providers: PROVIDERS
