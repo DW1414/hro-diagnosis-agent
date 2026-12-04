@@ -236,7 +236,7 @@ tr.tbd td{background:#fdf6e8}
 </head>
 <body>
 <!--APPBUILD:START-->
-<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"ceba7453f41d3109","kbVer":"2.4.0","kbSchema":1};</script>
+<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"321c69e3fac5728b","kbVer":"2.4.0","kbSchema":1};</script>
 <!--APPBUILD:END-->
 <!--GATE:START-->
 <!-- ===== 访问门禁（离线校验，密码不以明文出现在源码中） ===== -->
@@ -13356,49 +13356,68 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
       yzHint(btn, yzMicHint());
       return;
     }
-    if (yzRecOn && yzRec) { try { yzRec.stop(); } catch (e) {} return; }
-    yzRec = new SR(); yzRec.lang = 'zh-CN'; yzRec.continuous = true; yzRec.interimResults = true;
-    yzRec.onresult = function (e) {
-      var fin = '', itm = '';
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        var t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) fin += t; else itm += t;
-      }
-      var cur = fin || itm;
-      if (cur) ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + cur;
-    };
-    yzRec.onend = function () {
-      var wasOn = yzRecOn;
+    /* 强制复位：不依赖 onend（iOS Safari 挂起时它不来） */
+    function yzOff() {
       yzRecOn = false;
-      if (wasOn) {   /* 只有真正录音结束才复位，别覆盖 yzHint 的引导文字 */
-        clearTimeout(btn._hz);
-        btn.textContent = '🎤 说话';
-        btn.style.background = ''; btn.style.color = '';
-      }
-    };
-    yzRec.onerror = function (ev) {
-      yzRecOn = false;
-      var err = (ev && ev.error) || '';
-      /* 2026-12-04 修正：只有「容器没开放原生服务」才跳键盘麦克风；
-         权限/网络等错误要说清楚，别一律盖成"用键盘"——Safari 上这些本可修复。 */
-      if (err === 'service-not-allowed') {
-        try { ta.focus(); ta.click(); } catch (e) {}
-        yzHint(btn, yzMicHint());
-      } else if (err === 'not-allowed') {
-        yzHint(btn, '🎤 请允许麦克风后重试', 4000);
-        toast('麦克风权限未放开：Safari 到「设置 → 网站 → 麦克风」允许');
-      } else if (err === 'network') {
-        yzHint(btn, '🎤 网络异常，请重试', 3000);
-        toast('语音服务连不上，检查网络后重试；或点键盘麦克风');
-      } else if (err && err !== 'aborted' && err !== 'no-speech') {
-        yzHint(btn, '🎤 请重试', 2500);
-      }
-    };
-    try {
-      yzRec.start(); yzRecOn = true;
-      btn.textContent = '🎙 聆听中…点按停止';
-      btn.style.background = 'rgba(255,143,163,.2)'; btn.style.color = '#ff8fa3';
-    } catch (e) { toast('无法启动语音识别'); }
+      if (yzRec) { clearTimeout(yzRec._tol); try { yzRec.stop(); } catch (e) {} }
+      clearTimeout(btn._hz);
+      btn.textContent = '🎤 说话'; btn.style.background = ''; btn.style.color = '';
+    }
+    if (yzRecOn && yzRec) { yzOff(); return; }
+    /* 12 秒无任何回调 → 判定会话挂起，强制停止并引导键盘麦克风（专治 iOS Safari 死局） */
+    function yzTouch() {
+      if (!yzRec) return;
+      clearTimeout(yzRec._tol);
+      yzRec._tol = setTimeout(function () {
+        if (yzRecOn) { yzOff(); yzHint(btn, '🎤 点键盘麦克风说话', 3500); }
+      }, 12000);
+    }
+    if (!yzRec) {
+      /* 2026-12-04 主人定「英仔语音直接照搬主页面」：同一套被真机验证过的引擎——
+         for 从 e.resultIndex 起算（不从 0！否则一句话会被反复累加成好几句），
+         final 才写输入框，interim 不进输入框，onend 静音后自动重启保连续。UI 不变。 */
+      yzRec = new SR(); yzRec.lang = 'zh-CN'; yzRec.continuous = true; yzRec.interimResults = true;
+      yzRec.onresult = function (e) {
+        yzTouch();
+        var fin = '';
+        for (var i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) fin += e.results[i][0].transcript;
+        }
+        if (fin) {
+          ta.value = (ta.value ? ta.value.replace(/\s*$/, '') + '\n' : '') + fin;
+          ta.scrollTop = ta.scrollHeight;
+        }
+      };
+      yzRec.onstart = function () { yzTouch(); };
+      yzRec.onend = function () {
+        yzTouch();
+        if (yzRecOn) { try { yzRec.start(); } catch (x) {} }   /* 照搬主页面：静音重启保连续 */
+      };
+      yzRec.onerror = function (ev) {
+        var err = (ev && ev.error) || '';
+        yzOff();
+        /* 只有「容器没开放原生服务」才跳键盘麦克风；权限/网络说清楚——Safari 上本可修复 */
+        if (err === 'service-not-allowed') {
+          try { ta.focus(); ta.click(); } catch (e) {}
+          yzHint(btn, yzMicHint());
+        } else if (err === 'not-allowed') {
+          yzHint(btn, '🎤 请允许麦克风后重试', 4000);
+          toast('麦克风权限未放开：Safari 到「设置 → 网站 → 麦克风」允许');
+        } else if (err === 'network') {
+          yzHint(btn, '🎤 网络异常，请重试', 3000);
+          toast('语音服务连不上，检查网络后重试；或点键盘麦克风');
+        } else if (err === 'no-speech') {
+          yzHint(btn, '🎤 没听到声音，点此重试', 3500);
+        } else if (err && err !== 'aborted') {
+          yzHint(btn, '🎤 请重试', 2500);
+        }
+      };
+    }
+    yzRecOn = true;
+    try { yzRec.start(); } catch (e) { yzOff(); toast('无法启动语音识别，请点键盘麦克风说话'); return; }
+    btn.textContent = '🎙 聆听中…点按停止';
+    btn.style.background = 'rgba(255,143,163,.2)'; btn.style.color = '#ff8fa3';
+    yzTouch();
   }
   function aiAsk() {
     if (!aiReady()) return;
