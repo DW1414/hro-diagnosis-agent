@@ -236,7 +236,7 @@ tr.tbd td{background:#fdf6e8}
 </head>
 <body>
 <!--APPBUILD:START-->
-<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"d02b649635ea6b37","kbVer":"2.4.0","kbSchema":1};</script>
+<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"bc8ed08d96868bbb","kbVer":"2.4.0","kbSchema":1};</script>
 <!--APPBUILD:END-->
 <!--GATE:START-->
 <!-- ===== 访问门禁（离线校验，密码不以明文出现在源码中） ===== -->
@@ -9643,14 +9643,16 @@ function blobDownload(name,txt,type){
   a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},400);
 }
 /* Web Share 文件分享（Safari15+/Chrome86+）：回调 'shared'|'cancel'|'no'。
-   加 1200ms 超时兜底：canShare 可能误报 true、share() Promise 可能永不回调（部分 WebView），
-   超时按 'no' 走 Blob 兜底，避免保存卡死。回调只执行一次。 */
-function webShareFile(name,txt,type,cb){
+   接受文本(txt)或 Blob(blob) 两种载荷；加 1200ms 超时兜底——canShare 可能误报 true、
+   share() Promise 可能永不回调（部分 WebView），超时按 'no' 走下载兜底，避免保存卡死。回调只执行一次。 */
+function webShareFile(name,data,type,cb){
   var fired=false;
   function done(r){ if(fired) return; fired=true; cb(r); }
   try{
     if(!navigator.share||!navigator.canShare||!window.File){ done('no'); return; }
-    var f=new File([txt],name,{type:type||'text/plain;charset=utf-8'});
+    var f=(data instanceof Blob)
+      ? new File([data],name,{type:type||data.type||'application/octet-stream'})
+      : new File([data],name,{type:type||'text/plain;charset=utf-8'});
     if(!navigator.canShare({files:[f]})){ done('no'); return; }
     var timer=setTimeout(function(){ done('no'); },1200);
     navigator.share({files:[f],title:name}).then(function(){ clearTimeout(timer); done('shared'); })
@@ -9670,12 +9672,15 @@ function saveGuard(){
   return true;
 }
 /* 文件保存主入口：先试下载，实在不行才提示 */
-function dl(name,txt,type){
+function dl(name,txt,type){ saveBlob(name,txt,type); }
+/* 通用保存入口（文本或 Blob 均可）：系统浏览器直接下载；受限容器先试 Web Share，
+   失败再 Blob 下载兜底，都试过才给跳转引导。2026-12-04 图片保存也接进来。 */
+function saveBlob(name,data,type){
   var ua=navigator.userAgent||'',pf=uaPlatform();
-  if(isSystemBrowser(ua,pf)){ blobDownload(name,txt,type); return; }
-  webShareFile(name,txt,type,function(r){
+  if(isSystemBrowser(ua,pf)){ blobDownload(name,data,type); return; }
+  webShareFile(name,data,type,function(r){
     if(r==='shared'||r==='cancel') return;   /* 存好了 / 用户主动取消，不打扰 */
-    blobDownload(name,txt,type);             /* 兜底：新版容器可能已支持 blob 下载 */
+    blobDownload(name,data,type);             /* 兜底：新版容器可能已支持 blob 下载 */
     jumpTip(pf);                             /* 都试过了，给跳转引导 */
   });
 }
@@ -11567,7 +11572,17 @@ function boot(){
   if(bsf) bsf.addEventListener('click',function(){ if(window.__llm&&window.__llm.sttPick) window.__llm.sttPick(); else toast('语音模块尚未就绪，请稍候'); });
 
   $('btnDown').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} dl((R.meta.name||'诊断报告')+'_运营诊断报告.html',reportHtml(),'text/html;charset=utf-8'); });
-  $('btnPrint').addEventListener('click',function(){ if(!R){toast('请先生成报告');return;} if(!saveGuard())return; window.print(); });
+  $('btnPrint').addEventListener('click',function(){
+    if(!R){toast('请先生成报告');return;}
+    /* 2026-12-04：受限容器存不了 PDF → 存网页版（Safari 打开后打印）；系统浏览器原生打印 */
+    var ua=navigator.userAgent||'',pf=uaPlatform();
+    if(!isSystemBrowser(ua,pf)){
+      saveBlob((R.meta.name||'诊断报告')+'_运营诊断报告.html',reportHtml(),'text/html;charset=utf-8');
+      toast('已存为网页版：请用 Safari 打开后「分享→打印」生成 PDF');
+      return;
+    }
+    window.print();
+  });
   /* 主人 2026-11-30 定：复制报告 / 导出评分表 CSV / 查看判定信封 JSON 三项彻底砍掉（btnLead 速览在壳内静态第三位，ensureUI24 绑定） */
 
   $('btnAdmin').addEventListener('click',adminOpen);
@@ -11994,7 +12009,7 @@ function loadH2C(ok,fail){
   document.head.appendChild(s);
 }
 function leadImg(R){
-  if(!saveGuard())return;
+  /* 2026-12-04：图片保存接能力探测链（saveBlob 内部处理受限容器 Web Share + 提示），不再单独 saveGuard */
   loadH2C(function(){
     var card=$('leadCard');
     /* 2026-12-01 主人定：导出图片不完整修缮——卡片为 A4 比例 + 内部滚动，内容超高时
@@ -12015,12 +12030,11 @@ function leadImg(R){
       restore();
       cv.toBlob(function(b){
         if(!b){ toast('图片生成失败，可改用「导出 PDF」'); return; }
-        var a=document.createElement('a');
-        a.href=URL.createObjectURL(b);
-        a.download=(R.meta.name||'诊断报告')+'_领导速览.png';
-        a.click();
-        setTimeout(function(){ URL.revokeObjectURL(a.href); },3000);
-        toast('速览卡图片已保存');
+        var iname=(R.meta.name||'诊断报告')+'_领导速览.png';
+        var ua=navigator.userAgent||'',pf=uaPlatform();
+        saveBlob(iname,b,'image/png');
+        if(isSystemBrowser(ua,pf)) toast('速览卡图片已保存');
+        else toast('正在保存速览卡图片：请在弹出的面板选「存储到文件/图像」');
       },'image/png');
     },function(){
       restore();
@@ -12056,7 +12070,14 @@ function showLead(R,force){
   };
   $('leadHtml').onclick=function(){ dl((R.meta.name||'诊断报告')+'_领导速览.html',leadDocHtml(R),'text/html;charset=utf-8'); };
   $('leadPdf').onclick=function(){
-    if(!saveGuard())return;
+    /* 2026-12-04 主人定：受限容器（微信/夸克等）存不了 PDF → 改存网页版，在 Safari 打开后打印成 PDF；
+       系统浏览器保持原生打印。 */
+    var ua=navigator.userAgent||'',pf=uaPlatform();
+    if(!isSystemBrowser(ua,pf)){
+      saveBlob((R.meta.name||'诊断报告')+'_领导速览.html',leadDocHtml(R),'text/html;charset=utf-8');
+      toast('已存为网页版：请用 Safari 打开后「分享→打印」生成 PDF');
+      return;
+    }
     document.body.classList.add('leadPrint');
     var done=function(){ document.body.classList.remove('leadPrint'); window.removeEventListener('afterprint',done); };
     window.addEventListener('afterprint',done);
@@ -12097,7 +12118,7 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
   /* 2026-12-04 手机端保存专项测试口：内部函数暴露给自动化不污染业务，供 test_mobile_save.js 调用 */
   dl:dl, inWeixin:inWeixin, inQuark:inQuark, uaPlatform:uaPlatform,
   restrictedApp:restrictedApp, isIOSSafari:isIOSSafari, isSystemBrowser:isSystemBrowser,
-  blobDownload:blobDownload, webShareFile:webShareFile, jumpTip:jumpTip,
+  blobDownload:blobDownload, webShareFile:webShareFile, jumpTip:jumpTip, saveBlob:saveBlob,
   saveGuard:saveGuard, wrapTables:wrapTables };
 })();
 </script>

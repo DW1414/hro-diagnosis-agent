@@ -110,6 +110,42 @@ async function clickedDl(page){
     await ctx.close();
   }
 
+  // 7) 图片保存接能力探测链（saveBlob + Blob 载荷）：系统浏览器直接下载，受限容器 Web Share/兜底
+  {
+    const {ctx,page}=await newPage(browser,UA.iosSafari);
+    let dlEvt=false; page.on('download',()=>dlEvt=true);
+    await page.evaluate(()=>{
+      const b=new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'});
+      window.__diag.saveBlob('x.png',b,'image/png');
+    });
+    await page.waitForTimeout(400);
+    ok(dlEvt,'iOS Safari 图片直接下载');
+    await ctx.close();
+  }
+  {
+    const {ctx,page}=await newPage(browser,mix(UA.iosSafari,'Quark/6.8.0'));
+    let dlEvt=false; page.on('download',()=>dlEvt=true);
+    await page.evaluate(()=>{
+      const b=new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'});
+      window.__diag.saveBlob('x.png',b,'image/png');
+    });
+    await page.waitForTimeout(1500);
+    const tip=await page.evaluate(()=>document.getElementById('toast').textContent);
+    ok(dlEvt,'iOS 夸克 图片兜底下载（不再点了没反应）');
+    await ctx.close();
+  }
+
+  // 8) 导出PDF按钮：受限容器改走存网页版（源码守卫：PDF handler 内 isSystemBrowser 分流 + 存网页提示）
+  {
+    const src=require('fs').readFileSync(path.resolve(__dirname,'02_app.js'),'utf8');
+    const leadPdf=src.slice(src.indexOf("$('leadPdf').onclick"),src.indexOf("$('leadImg2').onclick"));
+    const btnPrint=src.slice(src.indexOf("$('btnPrint').addEventListener"),src.indexOf("$('btnPrint').addEventListener")+600);
+    ok(/isSystemBrowser/.test(leadPdf)&&/saveBlob/.test(leadPdf)&&/text\/html/.test(leadPdf),
+      '速览导出PDF：受限容器分流存网页版');
+    ok(/打印.*生成 PDF|打印.*PDF|生成 PDF/.test(leadPdf),'速览导出PDF：提示 Safari 打印成 PDF');
+    ok(/isSystemBrowser/.test(btnPrint)&&/saveBlob/.test(btnPrint),'报告导出PDF：受限容器同样分流存网页');
+  }
+
   console.log('\n通过 '+pass+' / 失败 '+fail);
   await browser.close();
   process.exit(fail?1:0);
