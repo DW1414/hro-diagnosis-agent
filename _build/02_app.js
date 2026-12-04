@@ -2120,6 +2120,15 @@ function uaPlatform(){
 function sysBrowserName(pf){
   return pf==='ios' ? 'Safari' : pf==='harmony' ? '系统浏览器' : 'Chrome（或系统浏览器）';
 }
+/* 语音兜底提示只给手机/平板（主人 2026-12-04 定）：移动端用键盘麦克风；
+   桌面端实时转录本就可用，无需此提示——万一不可用只提示换浏览器，不啰嗦。
+   供主输入区与英仔共用（05_llm.js 通过 __diag.imeHint 取）。 */
+function imeHint(){
+  var ua=navigator.userAgent||'';
+  var mobile=/iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|ArkWeb/i.test(ua);
+  if(mobile) return {tip:'点文本框 → 键盘麦克风说话（最快）', toast:'已定位口述框 → 点键盘麦克风说话'};
+  return {tip:'换 Chrome / Edge / Safari 用实时转录', toast:'此浏览器实时语音不可用，请换 Chrome / Edge / Safari'};
+}
 /* 受限 App 容器 / 第三方内核：仅决定是否给兜底引导，不拦截 */
 function restrictedApp(ua){
   return /MicroMessenger|wxwork|M?QQBrowser|(?:^|[\s;])QQ\/|UCBrowser|UCWEB|Quark|baidubrowser|baiduboxapp|BIDUBrowser|SogouMobileBrowser|MetaSr|360Browser|QIHU|Weibo|AlipayClient|DingTalk|Toutiao|NewsArticle|aweme|Lark|Feishu/i.test(ua);
@@ -3838,14 +3847,14 @@ function exportHtmlWithKb(){
 }
 
 /* ---------------- 语音 ---------------- */
-/* 2026-12-04 主人定：受限容器优先用输入法语音（点文本框调键盘麦克风），文案从简。 */
-var SR=null,rec=null,recOn=false,HOLDTIP='点击说话，再点一次结束。',VOICE_FB=false,VOICE_TIP='点文本框 → 键盘麦克风说话（最快）';
+/* 2026-12-04 主人定：受限容器优先用输入法/系统听写，文案从简且按平台区分（Mac 用听写快捷键）。 */
+var SR=null,rec=null,recOn=false,HOLDTIP='点击说话，再点一次结束。',VOICE_FB=false,VOICE_TIP=(typeof imeHint==='function'?imeHint().tip:'点文本框 → 键盘麦克风说话（最快）');
 /* 2026-11-11 增：错误码人话化（主人反馈「无法开启语音识别」，实测根因是麦克风权限） */
 var MIC_ERR={
   network:'云识别服务连不上（Chrome 走 Google、Edge 走微软，国内网络常见）。可在 ✨ 面板配置云端语音接口，或换 Safari / iPad 使用。',
   'not-allowed':'麦克风权限被拒。',
   'audio-capture':'找不到麦克风设备：检查麦克风是否插好、是否被其他程序占用。',
-  'service-not-allowed':'此浏览器实时语音不可用，请用键盘麦克风说话，或换 Safari。',
+  'service-not-allowed':'此浏览器实时语音不可用，用系统听写或键盘麦克风，或换 Safari。',
   'no-speech':'没听到声音：说话大一点声，或检查系统输入设备。',
   'aborted':'识别被中断，请重试。'
 };
@@ -3938,7 +3947,7 @@ function initVoice(){
       var ta=$('tx'); if(!ta) return;
       try{ ta.focus(); ta.click(); }catch(e){}
       ta.scrollIntoView&&ta.scrollIntoView({block:'center'});
-      toast('已定位口述框 → 点键盘麦克风说话');
+      toast(imeHint().toast);
     });
     /* 兜底②：AI 录音转写（需已配 AI） */
     mm.querySelector('#micAI').addEventListener('click', function(){
@@ -3950,17 +3959,22 @@ function initVoice(){
     });
   }
   if(!SR){
-    /* 2026-12-04 主人定（真机实测输入法语音可用）：
-       ① 本容器不暴露实时识别 API → 语音按钮不改灰；
-       ② 点按钮 = 把光标定位到口述框并弹出软键盘，让用户直接点键盘麦克风说话（系统能力、最快）；
-       ③ AI 录音转写降为备选（卡片按钮），文案明确区分，不冒充实时转录。 */
+    /* 主人 2026-12-04 定：输入法语音提示只给手机/平板；桌面端本就该能实时转录，
+       !SR 时沿用原始「变灰 + 换浏览器」提示，不套移动端引导。 */
+    var mobile=/iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|ArkWeb/i.test(navigator.userAgent||'');
+    if(!mobile){
+      VOICE_FB=true;  /* 防 applyHints 覆盖提示语 */
+      ['holdBtn','holdBtnM','holdTip'].forEach(function(id){ var e=$(id); if(e){ e.disabled=true; e.style.opacity=.45; } });
+      if($('holdTip')) $('holdTip').textContent='当前浏览器不支持语音识别，请换 Chrome / Edge / Safari';
+      return;
+    }
+    /* 移动端：点按钮 = 定位口述框弹软键盘，用户点键盘麦克风说话（系统能力、最快）；AI 转写降为备选 */
     VOICE_FB=true;
-    /* 定位到口述框：触发 focus 弹键盘（iOS 要求同步用户手势内调用）；双事件防 iOS pointerdown 不弹键盘 */
     var focusOral=function(){
       var ta=$('tx'); if(!ta) return;
       try{ ta.focus(); ta.click(); }catch(e){}
       ta.scrollIntoView&&ta.scrollIntoView({block:'center'});
-      toast('已定位口述框 → 点键盘麦克风说话');
+      toast(imeHint().toast);
     };
     var fired=false;
     var imeFallback=function(ev){
@@ -3994,11 +4008,15 @@ function initVoice(){
       var msg=MIC_ERR[e.error]||e.error;
       if(e.error==='not-allowed') micModalShow('麦克风权限未放开', MIC_GUIDE);
       else if(e.error==='service-not-allowed'){
-        /* 2026-12-04 真机确诊（iOS 夸克）：API 在、但容器没开原生语音服务。
-           主人实测优先级：① 输入法自带语音输入（系统键盘、实时出字、最省事）→ ② AI 录音转写 → ③ 换 Safari。 */
-        micModalShow('此浏览器实时语音不可用',
-          '<b style="color:#7fe3a0">点「走访口述」框 → 键盘麦克风说话（最快）</b><br/><br/>'
-          +'备选：AI 录音转写，或换 Safari。', true);
+        /* 主人 2026-12-04 定：输入法语音提示只给手机/平板；桌面端只提示换浏览器。 */
+        var mob=/iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|ArkWeb/i.test(navigator.userAgent||'');
+        if(mob){
+          micModalShow('此浏览器实时语音不可用',
+            '<b style="color:#7fe3a0">点「走访口述」框 → 键盘麦克风说话（最快）</b><br/><br/>'
+            +'备选：AI 录音转写，或换 Safari。', true);
+        } else {
+          micModalShow('此浏览器实时语音不可用', '请换 Chrome / Edge / Safari 打开，即可用实时转录。');
+        }
       }
       toast('语音识别出错：'+msg);
       stopRec();

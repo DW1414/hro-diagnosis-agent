@@ -1132,13 +1132,30 @@
   }
   /* 英仔问答语音输入：浏览器语音识别（Chrome/Edge），边说边转文字进输入框，点按停止 */
   var yzRec = null, yzRecOn = false;
+  /* 抽屉里 toast 易被遮挡 → 用按钮自身文字做可见反馈（主人 2026-12-04 真机反馈"点了没反应"） */
+  function yzHint(btn, txt, ms) {
+    if (!btn) return;
+    var old = '🎤 说话';
+    btn.textContent = txt;
+    btn.style.background = 'rgba(127,227,160,.18)';
+    btn.style.color = '#7fe3a0';
+    clearTimeout(btn._hz);
+    btn._hz = setTimeout(function () {
+      btn.textContent = old; btn.style.background = ''; btn.style.color = '';
+    }, ms || 4000);
+  }
+  /* 语音兜底文案：只给手机/平板（主人 2026-12-04 定），桌面端换浏览器 */
+  function yzMicHint(){
+    var mob=/iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|ArkWeb/i.test(navigator.userAgent||'');
+    return mob ? '🎤 点键盘麦克风说话' : '🎤 请换 Chrome / Edge / Safari';
+  }
   function yzVoiceToggle(ta, btn) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      /* 2026-12-04 主人定：输入法语音输入优先级最高——聚焦输入框弹键盘让用户用键盘麦克风说话；
-         AI 转写降为备选。与录入页主输入区口径一致。 */
+      /* 2026-12-04 主人定：输入法语音优先。抽屉里 toast 易被遮挡 → 用按钮自身文字做可见反馈，
+         聚焦输入框弹键盘；AI 转写降为备选。 */
       try { ta.focus(); ta.click(); } catch (e) {}
-      toast('已定位输入框 → 点键盘麦克风说话');
+      yzHint(btn, yzMicHint());
       return;
     }
     if (yzRecOn && yzRec) { try { yzRec.stop(); } catch (e) {} return; }
@@ -1153,20 +1170,22 @@
       if (cur) ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + cur;
     };
     yzRec.onend = function () {
+      var wasOn = yzRecOn;
       yzRecOn = false;
-      btn.textContent = '🎤 说话';
-      btn.style.background = ''; btn.style.color = '';
+      if (wasOn) {   /* 只有真正录音结束才复位，别覆盖 yzHint 的引导文字 */
+        clearTimeout(btn._hz);
+        btn.textContent = '🎤 说话';
+        btn.style.background = ''; btn.style.color = '';
+      }
     };
     yzRec.onerror = function (ev) {
       yzRecOn = false;
-      btn.textContent = '🎤 说话';
-      btn.style.background = ''; btn.style.color = '';
       /* 2026-12-04 主人定：输入法语音输入优先级最高，与录入页口径一致 */
       if (ev && ev.error === 'service-not-allowed') {
         try { ta.focus(); ta.click(); } catch (e) {}
-        toast('已定位输入框 → 点键盘麦克风说话');
+        yzHint(btn, yzMicHint());
       }
-      else toast('点键盘麦克风说话，或直接打字');
+      else yzHint(btn, yzMicHint());
     };
     try {
       yzRec.start(); yzRecOn = true;

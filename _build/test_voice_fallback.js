@@ -56,11 +56,11 @@ function ok(c,m){if(c){pass++;console.log('  PASS '+m);}else{fail++;console.log(
     const llm=fs.readFileSync(path.resolve(__dirname,'05_llm.js'),'utf8');
     const iv=app.slice(app.indexOf('function initVoice'),app.indexOf('function build()',app.indexOf('function initVoice')));
     ok(/focusOral/.test(iv)&&/ta\.focus\(\)/.test(iv),'主输入区 !SR 分支 focus 口述框');
-    ok(!/e.disabled=true/.test(iv),'主输入区：不禁用变灰');
+    ok(/if\(!mobile\)/.test(iv),'主输入区：桌面端走变灰分支、移动端不禁用');
     const vt=app.slice(app.indexOf('VOICE_TIP='),app.indexOf('VOICE_TIP=')+160);
     ok(/键盘麦克风/.test(vt)&&vt.length<200,'VOICE_TIP 简洁且优先引导键盘麦克风');
     const yz=llm.slice(llm.indexOf('function yzVoiceToggle'),llm.indexOf('function aiAsk',llm.indexOf('function yzVoiceToggle')));
-    ok(/!SR/.test(yz)&&/键盘.*麦克风/.test(yz),'英仔 !SR 分支引导输入法语音');
+    ok(/!SR/.test(yz)&&/yzMicHint\(\)/.test(yz),'英仔 !SR 分支用平台化语音提示');
   }
 
   console.log('\n通过 '+pass+' / 失败 '+fail);

@@ -95,7 +95,9 @@
     pa.style.display='block';
     pa.innerHTML=proto==='file:'
       ? '<b>当前用本地文件打开（file://）。</b>多数手机浏览器在本地文件下不开放麦克风与语音识别。请用线上 https 地址重新打开智能体和本页再测。'
-      : '<b>当前容器没有语音识别接口。</b>点文本框用键盘麦克风说话最快（系统能力）；智能体点金色按钮会自动定位文本框。也可换 Safari。';
+      : (/iPhone|iPad|iPod|Android|HarmonyOS/i.test(ua)
+          ? '<b>当前容器没有语音识别接口。</b>点文本框用键盘麦克风说话最快（系统能力）；智能体点金色按钮会自动定位文本框。也可换 Safari。'
+          : '<b>当前浏览器没有语音识别接口。</b>桌面端请换 Chrome / Edge / Safari 打开，即可用实时转录。');
   } else {
     document.getElementById('protoAlert').style.display='none';
     var sa=document.getElementById('srAlert');
