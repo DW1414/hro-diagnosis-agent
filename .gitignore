@@ -102,8 +102,9 @@ _build/_tighten9.py
 _build/_voice.py
 _build/_find9.py
 
-# 本轮（2026-12-03）线下版副本
+# 本轮（2026-12-03/04）线下版副本（所有带日期/标记的另存档，统一不入库）
 ops-diagnosis-agent_书面化*_*.html
+ops-diagnosis-agent_标注*_*.html
 _build/test_bottomline.js
 _build/test_p0.js
 _build/test_condense.js
@@ -111,3 +112,13 @@ _build/_voice_out.txt
 _build/_gudewei_v2_input.txt
 _build/_gudewei_v3_input.*
 整改项措施串台排查清单_*.md
+
+# 2026-12-04 知识库v2.4.0走访素材增量线下副本 + 萃取/审阅稿（审阅确认后再决定入库）
+ops-diagnosis-agent_知识库v2.4.0*.html
+知识库增量_*.md
+走访记录知识库萃取清单.md
+_build/_kb_*.py
+_build/_kb_v2_parsed.json
+_build/01_seed.bak_v2.4.0_*.js
+_build/_smoke_it_act.js
+_build/probe_cover_miss.js

@@ -2952,9 +2952,20 @@ function renderCover(){
   box.innerHTML=h;
   var sa=box.querySelector('#cvShowAll');
   if(sa) sa.addEventListener('change',function(){ CVSHOWALL=this.checked; renderCover(); });
+  /* 2026-12-04 主人批注「点未提及这条就消失了」（偶发）：原生 <select> 的 change 在鼠标按下瞬间
+     就触发，若同步重建整个覆盖度 DOM，浏览器同一次点击的 mouseup/click 会落到新 DOM 的相邻卡片上，
+     误把另一条改成「无/不相关 / 已覆盖」→ 那条整块消失。改为：先只记状态，等本次点击走完（宏任务
+     末尾）再重建；并在期间忽略被替换掉的旧 select 事件，杜绝点击穿透。 */
   Array.prototype.forEach.call(box.querySelectorAll('[data-cv]'),function(el){
     el.addEventListener('change',function(){
-      COVERV[this.getAttribute('data-cv')]=this.value; saveCoverV(); recomputeCover();
+      var me=this, code=me.getAttribute('data-cv'), v=me.value;
+      COVERV[code]=v; saveCoverV();
+      me.disabled=true;   /* 立刻锁死旧节点：即使 click 穿透也不会再改出第二个值 */
+      /* 数据与 DOM 分离：CV/R.cover 同步重算（统计即时准确、测试可同步断言），
+         只把 renderCover 的 DOM 重建延后到宏任务末尾，杜绝本次点击穿透到新节点。 */
+      CV=buildCover(LAST.D,LAST.S);
+      if(R){ R.cover=CV; }
+      setTimeout(function(){ renderCover(); },0);
     });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-cvx]'),function(el){

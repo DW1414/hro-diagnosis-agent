@@ -1,7 +1,7 @@
 {
   "current": {
     "ver": "2.4.3",
-    "build": "9d8fc39b1ae056fe"
+    "build": "5da98b7d8bfff359"
   },
   "releases": [
     {
@@ -264,6 +264,13 @@
       "bytes": 653540
     },
     {
+      "id": "v2.4.3-49c3320ef69aefff",
+      "ver": "2.4.3",
+      "build": "49c3320ef69aefff",
+      "time": "2026-12-04 11:28:34",
+      "bytes": 713308
+    },
+    {
       "id": "v2.4.3-4f411fee0eadbe15",
       "ver": "2.4.3",
       "build": "4f411fee0eadbe15",
@@ -283,6 +290,13 @@
       "build": "5be99ec7d7f17a5e",
       "time": "2026-12-01 16:17:11",
       "bytes": 628957
+    },
+    {
+      "id": "v2.4.3-5da98b7d8bfff359",
+      "ver": "2.4.3",
+      "build": "5da98b7d8bfff359",
+      "time": "2026-12-04 11:32:13",
+      "bytes": 713534
     },
     {
       "id": "v2.4.3-629eded082af9fa7",

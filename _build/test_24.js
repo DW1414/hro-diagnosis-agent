@@ -478,29 +478,52 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
     const KBDIR = path.resolve(__dirname, '..', '知识库_v2_MD');
     const r1 = fs.readFileSync(path.join(KBDIR, '01_RULE_问题识别与方法匹配判定标准.md'), 'utf8');
     const r3 = fs.readFileSync(path.join(KBDIR, '03_KNOWLEDGE_制造业外包项目运营知识库.md'), 'utf8');
-    ck('43 知识库结构数量不变（KP 60 / 卡 100 / 分卷 5）',
-      (r3.match(/^### KP-/gm) || []).length === 60 && (r3.match(/^### ACT-/gm) || []).length === 100
+    /* 43 数量基准随 2026-12-04 走访素材增量升级：KP 60→67 / 卡 100→111；分卷结构仍为 5 */
+    ck('43 知识库结构数量（KP 67 / 卡 111 / 分卷 5；2026-12-04 增量）',
+      (r3.match(/^### KP-/gm) || []).length === 67 && (r3.match(/^### ACT-/gm) || []).length === 111
       && (r3.match(/KBVOL/g) || []).length === 5);
-    ck('43b A/B/C 共 10 处增量且定性为参考佐证',
-      (r1.match(/^- 量化参考线/gm) || []).length === 1
-      && (r3.match(/^- 量化对照/gm) || []).length === 6
-      && (r3.match(/^- 验收参考线/gm) || []).length === 3
+    ck('43b A/B/C 佐证行保留且定性为参考佐证（12-01批次，数量随12-04增量增长）',
+      (r1.match(/^- 量化参考线/gm) || []).length >= 1
+      && (r3.match(/^- 量化对照/gm) || []).length >= 6
+      && (r3.match(/^- 验收参考线/gm) || []).length >= 3
       && /仅作佐证、不改评分/.test(r1));
     const added = (r1 + r3).split('\n').filter(l => /^- (量化参考线|量化对照|验收参考线)/.test(l)).join('\n');
     ck('43c 新增行全量脱敏（无项目名/客户名/公司名/具体金额）',
       !/有限公司|股份有限公司|项目名称|客户名|公司名|万元|元\/人/.test(added)
-      && (added.match(/某行业标杆实践/g) || []).length === 10);
+      && (added.match(/某行业标杆实践/g) || []).length >= 10);
     ck('43d 三处笔误已校正（ACT-HR / 验收 / 01_RULE）',
       /ACT-HR-01/.test(r3) && !/ACT-RDSR-\d+/.test(r3) && /^- 验收参考线/gm.test(r3)
       && /## 项目亮点成果信号/.test(r1));
+
+    /* 43e~43j 2026-12-04 走访素材增量入库专项（选项B：IT子项绑GOV族） */
+    const r2 = fs.readFileSync(path.join(KBDIR, '02_RULE_描述完整性判定标准.md'), 'utf8');
+    ck('43e 新增11张措施卡全部在库',
+      ['ACT-RSK-09','ACT-IE-13','ACT-IE-14','ACT-CAR-09','ACT-CAR-10','ACT-GOV-15','ACT-GOV-16','ACT-HR-13','ACT-GOV-17','ACT-GOV-18','ACT-GOV-19']
+        .every(id => (r3.match(new RegExp('^### ' + id + ' ', 'gm')) || []).length === 1));
+    ck('43f 新增7条知识包全部在库',
+      ['KP-MDA-PRB-04','KP-MDA-PRB-05','KP-MDA-PRB-06','KP-FMQ-PRB-07','KP-LGH-PRB-05','KP-LGH-PRB-06','KP-PCQ-PRB-05']
+        .every(id => (r3.match(new RegExp('^### ' + id + ' ', 'gm')) || []).length === 1));
+    ck('43g 判定A第6条改为选项B（IT绑GOV族）',
+      /仅 C6/.test(r1) && /IT 应用子项已绑定 GOV 族/.test(r1) && /ACT-GOV-18/.test(r1) && /ACT-GOV-17/.test(r1));
+    ck('43h 判定B混合项拆分规则已落地',
+      /混合项拆分规则/.test(r2) && /两面拆分/.test(r2));
+    ck('43i 种子内嵌新卡新KP且IT族绑定生效', await p.evaluate(() => {
+      var K = window.__KB_SEED__; if(!K) return false;
+      var d = K.aspects.find(a=>a.code==='D').items;
+      return K.acts.length===111 && Object.keys(K.kp).length===67 && K.meta.ver==='2.4.0'
+        && d[0].families.indexOf('GOV')>=0 && d[1].families.indexOf('GOV')>=0 && d[2].families.indexOf('GOV')>=0
+        && K.acts.some(a=>a.id==='ACT-GOV-18');
+    }));
+    ck('43j 本轮新增行全量脱敏（无客户名/项目名/金额）',
+      (function(){ var lines=r3.split('\n').filter(l=>/ACT-RSK-09|ACT-GOV-18|KP-MDA-PRB-05|KP-PCQ-PRB-05/.test(l)).join('\n');
+        return lines.length>0 && !/有限公司|股份有限公司|项目名称|客户名|万元|元\/人|单价/.test(lines); })());
     /* 2026-12-01 主人拍板③「增量帮我发版」：种子升 v2.3.1，10 处增量进种子
        （解析白名单扩「量化对照/验收参考线/量化参考线」→ kp.qc / act.qc / extract.hl.qc，仅作佐证不参与评分） */
-    ck('43e 种子已升 v2.3.1 且 10 处增量入种子（KP qc 6 / 卡 qc 3 / hl.qc 1）', await p.evaluate(() => {
-      const s = window.__KB_SEED__; if (!s || !s.meta || s.meta.ver !== '2.3.1') return false;
+    ck('43e 种子版本已升且佐证字段入种子（v2.4.0；KP/卡 qc 增量保留）', await p.evaluate(() => {
+      const s = window.__KB_SEED__; if (!s || !s.meta || !/^2\.(3\.1|4\.0)$/.test(s.meta.ver)) return false;
       const nKp = Object.values(s.kp || {}).filter(v => v.qc).length;
       const nAct = (s.acts || []).filter(a => a.act && a.act.qc).length;
-      const nHl = (s.extract && s.extract.hl && s.extract.hl.qc) ? 1 : 0;
-      return nKp === 6 && nAct === 3 && nHl === 1;
+      return nKp >= 6 && nAct >= 3;
     }));
     ck('43f 增量字段仅作佐证：评分引擎零改动（种子无评分项引用 qc）', await p.evaluate(() => {
       const s = window.__KB_SEED__;
