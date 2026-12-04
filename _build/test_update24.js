@@ -57,6 +57,14 @@ function make(seed) {
   await w.__hu.check(true);
   ck('11 同一 build 再次检查不再弹', !bar().classList.contains('on') && w.__hu.state().state === 'skipped');
 
+  /* 主人 2026-12-04 定：「本次不再提示」只跳当前 build，下个版本照常弹 */
+  VJSON = { ver: '2.6.0', build: 'NEXTBUILD', notes: '下一版本更新', kbSchema: '1' };
+  await w.__hu.check(true);
+  ck('11b 下个版本更新后 skip 失效、正常弹出', bar().classList.contains('on') && w.__hu.state().state === 'ready');
+  ck('11c 新版本浮条显示新版本号', (bar().textContent || '').indexOf('v2.6.0') >= 0);
+  /* 恢复原 VJSON 供后续 kbSchema 用例 */
+  VJSON = { ver: '2.5.0', build: 'NEWBUILD', notes: '', kbSchema: '1' };
+
   /* kbSchema 不兼容：skip 失效强制弹 + 备份提示 */
   VJSON = { ver: '2.5.0', build: 'KBNEW', notes: '知识库结构升级', kbSchema: '2' };
   w.localStorage.setItem('opsdiag.hu', JSON.stringify({ skip: 'KBNEW', skipMig: 1 }));

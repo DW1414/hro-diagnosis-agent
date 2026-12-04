@@ -236,7 +236,7 @@ tr.tbd td{background:#fdf6e8}
 </head>
 <body>
 <!--APPBUILD:START-->
-<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"8c5160c781bd5f31","kbVer":"2.4.0","kbSchema":1};</script>
+<script id="appbuild">window.__APP_BUILD__={"ver":"2.4.3","build":"d02b649635ea6b37","kbVer":"2.4.0","kbSchema":1};</script>
 <!--APPBUILD:END-->
 <!--GATE:START-->
 <!-- ===== 访问门禁（离线校验，密码不以明文出现在源码中） ===== -->
@@ -7589,7 +7589,7 @@ function dedupHl(list){
 }
 function splitList(s){return String(s||'').split(/[、,，;；\n\r]+/).map(function(x){return x.trim();}).filter(Boolean);}
 function inArr(a,b){for(var i=0;i<b.length;i++){if(a.indexOf(b[i])>=0)return b[i];}return null;}
-function toast(m){var t=$('toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on');},2200);}
+function toast(m,ms){var t=$('toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on');},ms||2200);}
 
 /* ---------------- 知识库装载 ---------------- */
 var KBKEY='opsdiag.kb.v2', LOGS='opsdiag.kb.log';
@@ -9603,19 +9603,81 @@ function csvOf(){
   });
   return rows.map(function(r){return r.map(function(c){return '"'+String(c==null?'':c).replace(/"/g,'""')+'"';}).join(',');}).join('\r\n');
 }
-/* 2026-12-04 手机端保存守卫：微信内置浏览器（iOS WKWebView / 安卓 X5 / 鸿蒙微信）屏蔽
-   a[download] 与 blob: 下载、且不支持 window.print()，点了保存毫无反应。统一在此拦截并引导到系统浏览器。
-   仅识别 MicroMessenger 特征；系统浏览器（Safari/Chrome/鸿蒙浏览器）放行，避免误伤。 */
+/* 2026-12-04 手机端保存：能力探测尝试链（主人定：不按浏览器名拦截，先让所有浏览器都能存，
+   实在存不了才提示跳转。UA 只用于兜底提示文案，绝不拦下载）。
+   技术依据：iOS 第三方浏览器走 WKWebView，download/blob 受限（WebKit bug 220461），但 Web Share
+   文件分享在 Safari 15+ 可用；安卓 Chromium WebView 多数能直接下载，Web Share 86+ 亦可。
+   尝试顺序：
+     ① 系统浏览器（桌面/Safari/原生 Chrome/华为/小米等）→ 直接 Blob 下载，零打扰；
+     ② 受限容器（微信/QQ/UC/夸克/百度等）→ 先试 Web Share 文件分享，能存即存；
+     ③ Web Share 不可用 → Blob 下载兜底（新版容器可能已支持）→ 同时给一次跳转引导。
+   UA 关键词据 UA 解析权威表。 */
 function inWeixin(){ return /MicroMessenger/i.test(navigator.userAgent||''); }
-function saveGuard(){
-  if(!inWeixin()) return true;
-  toast('微信里存不了文件：请点右上角「···」→「在浏览器打开」，再点保存');
-  return false;
+function inQuark(){ return /Quark/i.test(navigator.userAgent||''); }
+function uaPlatform(){
+  var ua=navigator.userAgent||'';
+  if(/HarmonyOS|OpenHarmony|ArkWeb/i.test(ua)) return 'harmony';
+  if(/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+  if(/Android/i.test(ua)) return 'android';
+  return 'other';
 }
-function dl(name,txt,type){
-  if(!saveGuard()) return;
+function sysBrowserName(pf){
+  return pf==='ios' ? 'Safari' : pf==='harmony' ? '系统浏览器' : 'Chrome（或系统浏览器）';
+}
+/* 受限 App 容器 / 第三方内核：仅决定是否给兜底引导，不拦截 */
+function restrictedApp(ua){
+  return /MicroMessenger|wxwork|M?QQBrowser|(?:^|[\s;])QQ\/|UCBrowser|UCWEB|Quark|baidubrowser|baiduboxapp|BIDUBrowser|SogouMobileBrowser|MetaSr|360Browser|QIHU|Weibo|AlipayClient|DingTalk|Toutiao|NewsArticle|aweme|Lark|Feishu/i.test(ua);
+}
+/* iOS 原生 Safari：含 Safari/ 且不含第三方/容器标识 */
+function isIOSSafari(ua){ return /Safari\//i.test(ua) && !restrictedApp(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua); }
+/* 系统浏览器 = 用户可直接下载、无需引导的环境 */
+function isSystemBrowser(ua,pf){
+  if(pf==='other') return true;
+  if(restrictedApp(ua)) return false;
+  if(pf==='ios') return isIOSSafari(ua);   /* iOS 只有原生 Safari 算系统浏览器 */
+  return true;                              /* 安卓/鸿蒙非容器：原生 Chrome / 华为 / 小米 / OPPO / vivo / 三星 */
+}
+/* Blob 下载（通用兜底）：所有浏览器都先试 */
+function blobDownload(name,txt,type){
   var b=new Blob([txt],{type:type||'text/plain;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');
   a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},400);
+}
+/* Web Share 文件分享（Safari15+/Chrome86+）：回调 'shared'|'cancel'|'no'。
+   加 1200ms 超时兜底：canShare 可能误报 true、share() Promise 可能永不回调（部分 WebView），
+   超时按 'no' 走 Blob 兜底，避免保存卡死。回调只执行一次。 */
+function webShareFile(name,txt,type,cb){
+  var fired=false;
+  function done(r){ if(fired) return; fired=true; cb(r); }
+  try{
+    if(!navigator.share||!navigator.canShare||!window.File){ done('no'); return; }
+    var f=new File([txt],name,{type:type||'text/plain;charset=utf-8'});
+    if(!navigator.canShare({files:[f]})){ done('no'); return; }
+    var timer=setTimeout(function(){ done('no'); },1200);
+    navigator.share({files:[f],title:name}).then(function(){ clearTimeout(timer); done('shared'); })
+      .catch(function(e){ clearTimeout(timer); done(e&&e.name==='AbortError'?'cancel':'no'); });
+  }catch(e){ done('no'); }
+}
+/* 兜底引导：只提示，不拦截。给"系统浏览器名"便于用户照着找 */
+function jumpTip(pf){
+  var sys=sysBrowserName(pf);
+  if(inWeixin()) toast('若没保存成功：点右上角「···」→「在浏览器打开」→用'+sys+'再存',4600);
+  else toast('若没保存成功：点「分享 / 菜单」→「用'+sys+'打开」（或复制网址到'+sys+'）再存',5200);
+}
+/* 打印类入口：不拦截，仅受限容器给一次轻量引导 */
+function saveGuard(){
+  var ua=navigator.userAgent||'',pf=uaPlatform();
+  if(!isSystemBrowser(ua,pf)) jumpTip(pf);
+  return true;
+}
+/* 文件保存主入口：先试下载，实在不行才提示 */
+function dl(name,txt,type){
+  var ua=navigator.userAgent||'',pf=uaPlatform();
+  if(isSystemBrowser(ua,pf)){ blobDownload(name,txt,type); return; }
+  webShareFile(name,txt,type,function(r){
+    if(r==='shared'||r==='cancel') return;   /* 存好了 / 用户主动取消，不打扰 */
+    blobDownload(name,txt,type);             /* 兜底：新版容器可能已支持 blob 下载 */
+    jumpTip(pf);                             /* 都试过了，给跳转引导 */
+  });
 }
 /* 导出种子（发版用）：把本机当前知识库序列化成 01_seed.js，交给管理员发布到云端程序
    主人 2026-11-06 定（甲方案：半自动发版）——后台改完 → 导出 → 发版 → 所有人下次打开即最新 */
@@ -12033,7 +12095,10 @@ window.__diag={run:run,runCore:runCore,getKB:function(){return KB;},getR:functio
   rawText:function(){ return (($('tx')||{}).value||'')+'\n'+(($('tx2')||{}).value||''); },
   meta:function(){ return R?R.meta:{}; },
   /* 2026-12-04 手机端保存专项测试口：内部函数暴露给自动化不污染业务，供 test_mobile_save.js 调用 */
-  dl:dl, inWeixin:inWeixin, saveGuard:saveGuard, wrapTables:wrapTables };
+  dl:dl, inWeixin:inWeixin, inQuark:inQuark, uaPlatform:uaPlatform,
+  restrictedApp:restrictedApp, isIOSSafari:isIOSSafari, isSystemBrowser:isSystemBrowser,
+  blobDownload:blobDownload, webShareFile:webShareFile, jumpTip:jumpTip,
+  saveGuard:saveGuard, wrapTables:wrapTables };
 })();
 </script>
 <script id="llm">

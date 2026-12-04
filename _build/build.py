@@ -34,12 +34,13 @@ def read(p):
 
 
 def app_meta():
-    """程序版本与更新说明（_build/VERSION：首行版本号，其余为说明）"""
+    """程序版本与更新说明（_build/VERSION：首行版本号，第二行=本次简要更新点，其余为历史存档不进 version.json）
+       主人 2026-12-04 定：更新提示只显示版本号+简要更新点，历史长文不得滚进提示。"""
     if not os.path.exists(VERF):
         return '0.0.0', ''
-    lines = [x.strip() for x in read(VERF).splitlines()]
+    lines = [x.strip() for x in read(VERF).splitlines() if x.strip()]
     ver = lines[0] if lines else '0.0.0'
-    note = ' '.join([x for x in lines[1:] if x])
+    note = lines[1] if len(lines) > 1 else ''   # 只取第二行一句话，不 join 历史长文
     return ver or '0.0.0', note
 
 
