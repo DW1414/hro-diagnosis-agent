@@ -902,11 +902,14 @@
      · 豆包多模态（火山方舟）→ chat/completions + input_audio（base64、format 必填、
        单文件 ≤25MB、音频 ≤120 分钟，支持 mp3/wav/aac/m4a 等）
      · 其它文本模型无语音能力 → 弹指引，不硬调
-     · 浏览器直连官方 API 会被 CORS 拦，需经 llm_proxy.py（已支持透传 /tools/asr 与 multipart） */
+     · 浏览器直连官方 API 会被 CORS 拦，需经 llm_proxy.py（已支持透传 /tools/asr 与 multipart）
+     · 2026-12-04 主人需求：格式不符时自动转码。大模型只能"听"音频、不能输出音频文件，
+       因此转码由浏览器本地完成（decodeAudioData + OfflineAudioContext → 16kHz 单声道 16 位 PCM WAV），
+       再按当前服务商要求重投；不上传、不耗积分；400（位深/编码不合规）也会自动转码重试一次。 */
   var STT_COMPAT = {
     _else: '当前 AI 配置的服务商未接入语音转写通道。\n'
       + '已支持：DeepSeek（16 位 PCM WAV / Ogg Opus，≤120 秒 / 8 MiB）与豆包多模态（mp3 / wav / m4a / aac）。\n'
-      + '请在 AI 配置中选择其一后再上传录音。'
+      + '请在 AI 配置中选择其一后再上传录音（其它格式会自动转码成对应服务商要求的格式）。'
   };
   function sttChannel(c) {
     var m = String(c.model || ''), b = String(c.base || ''), p = String(c.pid || '');
@@ -921,6 +924,92 @@
     if (/mp4/.test(t) || /\.m4a$/.test(n)) return 'm4a';
     if (/aac/.test(t) || /\.aac$/.test(n)) return 'aac';
     return '';
+  }
+  /* ---------------- 格式不符时自动转码（2026-12-04 主人需求） ----------------
+     主人原话：上传语音文件格式不符时，按对应大模型的要求自动转码。
+     技术事实：大模型只能"听"音频、不能"输出"音频文件，转码不可能由模型完成；
+     真正靠得住的是浏览器自带的音频引擎——
+       AudioContext.decodeAudioData 解码（mp3/m4a/aac/ogg/opus/flac/wav/webm/mp4 都能解）
+       → OfflineAudioContext 重采样到 16kHz 单声道
+       → 手写 44 字节 RIFF 头输出 16 位 PCM WAV
+     这一份正好同时满足 DeepSeek ASR（16 位 PCM WAV，8k–48kHz）与豆包多模态（wav）。
+     全程本地完成：不上传、不耗积分、不外发隐私；顺带把大文件压小（120 秒 ≈ 3.8MB）。 */
+  function sttDecode(file) {
+    return new Promise(function (res, rej) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { rej('当前浏览器不支持音频解码'); return; }
+      var fr = new FileReader();
+      fr.onerror = function () { rej('读取音频文件失败'); };
+      fr.onload = function () {
+        var ctx, fired = false;
+        try { ctx = new AC(); } catch (e) { rej('浏览器音频引擎不可用'); return; }
+        var ok = function (ab) {
+          if (fired) return; fired = true;
+          try { ctx.close(); } catch (e) {}
+          res(ab);
+        };
+        var no = function () {
+          if (fired) return; fired = true;
+          try { ctx.close(); } catch (e) {}
+          rej('浏览器无法解码该音频（格式过旧、被加密或编码不受支持）');
+        };
+        try {
+          var p = ctx.decodeAudioData(fr.result, ok, no);
+          if (p && p.then) p.then(ok, no);
+        } catch (e) { no(); }
+      };
+      fr.readAsArrayBuffer(file);
+    });
+  }
+  function sttDown(ab, rate) {
+    return new Promise(function (res) {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OAC || !ab || ab.sampleRate === rate) { res(ab); return; }
+      var n = Math.max(1, Math.ceil((ab.duration || ab.length / ab.sampleRate) * rate));
+      var oc;
+      try { oc = new OAC(1, n, rate); } catch (e) { res(ab); return; }
+      var out = false;
+      var give = function (buf) { if (out) return; out = true; res(buf || ab); };
+      try {
+        var src = oc.createBufferSource();
+        src.buffer = ab; src.connect(oc.destination);
+        if (src.start) src.start(0); else src.noteOn(0);
+        var p = oc.startRendering();
+        if (p && p.then) p.then(function (r) { give(r); }, function () { give(ab); });
+        else oc.oncomplete = function (e) { give(e && e.renderedBuffer); };
+      } catch (e) { give(ab); }
+    });
+  }
+  function sttWav(ab) {
+    var n = ab.length, sr = ab.sampleRate;
+    var d = ab.getChannelData(0);
+    var bytes = 44 + n * 2, buf = new ArrayBuffer(bytes), v = new DataView(buf);
+    var ws = function (o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    ws(0, 'RIFF'); v.setUint32(4, bytes - 8, true); ws(8, 'WAVE');
+    ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    ws(36, 'data'); v.setUint32(40, n * 2, true);
+    var off = 44, s, i2;
+    for (i2 = 0; i2 < n; i2++) {
+      s = d[i2]; s = s > 1 ? 1 : (s < -1 ? -1 : s);
+      v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      off += 2;
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+  /* 任意音频 → 16kHz 单声道 16 位 PCM WAV，返回 {blob,dur} */
+  function sttToWav(file, rate) {
+    return sttDecode(file).then(function (ab) {
+      var dur = ab.duration || (ab.length / ab.sampleRate);
+      return sttDown(ab, rate || 16000).then(function (r) {
+        return { blob: sttWav(r), dur: dur, rate: r.sampleRate };
+      });
+    });
+  }
+  function sttWavFile(file, blob) {
+    var nm = String(file.name || 'audio').replace(/\.[^.]+$/, '') + '_16k.wav';
+    try { return new File([blob], nm, { type: 'audio/wav' }); }
+    catch (e) { blob.name = nm; return blob; }   /* 老 Safari 无 File 构造函数 → 退化用带 name 的 Blob */
   }
   function sttOverlay(fname) {
     var ov = document.createElement('div');
@@ -981,12 +1070,14 @@
     503: 'DeepSeek 语音服务繁忙（503），请稍后重试',
     504: '识别超时（504），音频请控制在 120 秒内或切分后重试'
   };
-  function sttDeepseekAsr(file, ov, c) {
+  function sttDeepseekAsr(file, ov, c, opt) {
+    var retried = !!(opt && opt.retried);
     var n = String(file.name || '').toLowerCase(), t = String(file.type || '');
     var isWav = /\.wav$/.test(n) || /wav/.test(t);
     var isOpus = /\.(ogg|opus|webm)$/.test(n) || /opus|ogg|webm/.test(t);
     if (!isWav && !isOpus) {
-      ov.fail('DeepSeek 语音识别只收 16 位 PCM WAV 或 Ogg Opus（按文件内容判断），当前文件不是这两种格式。'
+      if (!retried) { sttAutoConv(file, ov, c, 'deepseek'); return; }
+      ov.fail('DeepSeek 语音识别只收 16 位 PCM WAV 或 Ogg Opus（按文件内容判断），自动转码后仍不是这两种格式。'
         + '请把录音转成 16 位 PCM WAV（单/双声道、采样率 8k–48kHz）后再上传。');
       return;
     }
@@ -1012,6 +1103,8 @@
         if (txt) ov.done(txt);
         else ov.fail('接口未返回转写文字（HTTP ' + xhr.status + '）。请确认音频为 16 位 PCM WAV / Ogg Opus 且不超 120 秒。');
       } else {
+        /* 400 多为「WAV 位深/编码不合规」（如 24 位、32 位浮点）——本地自动转成 16 位 PCM 再试一次 */
+        if (xhr.status === 400 && !retried) { sttAutoConv(file, ov, c, 'deepseek'); return; }
         var m = ASR_ERR[xhr.status] || ('转写失败（HTTP ' + xhr.status + '）');
         try { var e2 = JSON.parse(xhr.responseText); if (e2 && e2.error && e2.error.message) m += '：' + e2.error.message; } catch (e) {}
         ov.fail(m);
@@ -1026,6 +1119,7 @@
     ov.progress(30, 'DeepSeek 正在识别…');
     xhr.send(fd);
   }
+  /* 统一入口：按已配置服务商路由；格式不符一律先本地转码，不让主人手动转 */
   function sttUpload(file) {
     var c = cfg(), ch = sttChannel(c);
     var ov = sttOverlay(file.name || '语音文件');
@@ -1036,10 +1130,46 @@
       return;
     }
     var fmt = sttFmtOf(file);
-    if (!fmt) {
-      ov.fail('当前暂不支持该音频格式（豆包多模态支持 mp3 / wav / m4a / aac）。请转成以上格式后再上传。');
-      return;
-    }
+    if (!fmt) { sttAutoConv(file, ov, c, 'volc'); return; }   /* 2026-12-04：格式不符自动转码 */
+    if (file.size > 25 * 1024 * 1024) { sttAutoConv(file, ov, c, 'volc'); return; }   /* 过大 → 转码顺带压小 */
+    sttVolcSend(file, ov, c, fmt);
+  }
+  /* 自动转码：任意音频 → 16kHz 单声道 16 位 PCM WAV → 按目标服务商重投（2026-12-04 主人需求） */
+  function sttAutoConv(file, ov, c, ch) {
+    var who = (ch === 'deepseek') ? 'DeepSeek 语音识别' : '豆包多模态';
+    ov.progress(6, '格式与 ' + who + ' 要求不符，正在本地转码…');
+    sttToWav(file, 16000).then(function (r) {
+      var nf = sttWavFile(file, r.blob);
+      var sec = Math.max(1, Math.round(r.dur || 0));
+      if (ch === 'deepseek') {
+        if (r.dur > 120) {
+          ov.fail('转码后音频约 ' + sec + ' 秒，超过 DeepSeek 单次 120 秒上限。请切分成多段再上传，'
+            + '或改用豆包多模态服务商（单段最长 120 分钟）。');
+          return;
+        }
+        if (nf.size > 8 * 1024 * 1024) {
+          ov.fail('转码后仍有 ' + (nf.size / 1048576).toFixed(1) + ' MB，超过 DeepSeek 8 MiB 上限，请切分后再上传。');
+          return;
+        }
+        ov.progress(12, '已转成 ' + sec + ' 秒 / 16kHz WAV，正在上传…');
+        sttDeepseekAsr(nf, ov, c, { retried: true });
+        return;
+      }
+      if (nf.size > 25 * 1024 * 1024) {
+        ov.fail('转码后仍有 ' + (nf.size / 1048576).toFixed(1) + ' MB，超过大模型语音接口 25MB 上限，请切分后再上传。');
+        return;
+      }
+      ov.progress(12, '已转成 ' + sec + ' 秒 / 16kHz WAV，正在上传…');
+      sttVolcSend(nf, ov, c, 'wav');
+    }, function (why) {
+      ov.fail('这个音频在浏览器里解不开（' + why + '），无法自动转码。\n'
+        + (ch === 'deepseek'
+          ? 'DeepSeek 只收 16 位 PCM WAV / Ogg Opus：请先用录音笔/电脑自带工具转成 WAV 再上传；'
+            + '或把 AI 配置换成豆包多模态服务商，它可直接读 mp3 / m4a / aac。'
+          : '豆包多模态支持 mp3 / wav / m4a / aac，请转成以上格式后再上传。'));
+    });
+  }
+  function sttVolcSend(file, ov, c, fmt) {
     if (file.size > 25 * 1024 * 1024) {
       ov.fail('文件超过 25MB（大模型语音接口单文件上限），请切分后上传。');
       return;
@@ -1107,7 +1237,8 @@
     inp.addEventListener('change', function () {
       var f = inp.files && inp.files[0]; inp.remove();
       if (!f) return;
-      if (f.size > 25 * 1024 * 1024) { toast('文件超过 25MB，请先切分或压缩后再上传'); return; }
+      /* 2026-12-04：前置阈值放宽到 200MB——超限的先本地转码压小，不再直接拒收 */
+      if (f.size > 200 * 1024 * 1024) { toast('文件超过 200MB，请先切分后再上传'); return; }
       sttUpload(f);
     });
     inp.click();
@@ -1167,7 +1298,7 @@
       btn.textContent = '🎤 说话'; btn.style.background = ''; btn.style.color = '';
     }
     if (yzRecOn && yzRec) { yzOff(); return; }
-    /* 2026-12-04 iOS 27 已知 WebKit bug（326069）：同标签页第 2 次会话只开麦、永远不出字。
+    /* 2026-12-04 WebKit bug 326069（iOS 18.7 / Safari 27 起回归）：同标签页第 2 次会话只开麦、永远不出字。
        网页层修不了 → 无结果就快速失败，切到可用路径（键盘听写最快）。桌面端多等一会儿。 */
     function yzTouch() {
       if (!yzRec) return;
@@ -1180,7 +1311,7 @@
         yzOff();
         if (mob) {
           yzHint(btn, '🎤 点键盘麦克风说话', 4000);
-          toast(ios ? 'iPhone 上实时语音有系统限制（iOS 27 已知问题），用键盘麦克风更快'
+          toast(ios ? 'iPhone 上实时语音有系统限制（iOS 18.7 起 / Safari 27 已知问题），用键盘麦克风更快'
                     : '实时语音没响应，用键盘麦克风说话最快');
         } else {
           yzHint(btn, '🎤 请换 Edge / Safari', 4000);
@@ -1330,6 +1461,8 @@
   window.__llm = {
     maybeAuto: maybeAuto, autoDiagnose: autoDiagnose, openConfig: openConfig, aiAsk: aiAsk,
     aiGapFor: aiGapFor, sttPick: sttPick,
+    /* 2026-12-04：语音转写与自动转码开放给专项测试 */
+    sttUpload: sttUpload, sttAutoConv: sttAutoConv, sttToWav: sttToWav, sttFmtOf: sttFmtOf,
     chat: chat, cfg: cfg, mask: mask, unmask: unmask, jsonOf: jsonOf,
     preRead: preRead, preCoverage: preCoverage,
     close: closeDrawer, providers: PROVIDERS

@@ -3995,7 +3995,7 @@ function initVoice(){
   function build(){
     rec=new SR(); rec.lang='zh-CN'; rec.continuous=true; rec.interimResults=true;
     rec.onresult=function(e){
-      /* 2026-12-04：任何识别结果都算"活着"，撤销无结果兜底（iOS 27 静音会话靠它判别） */
+      /* 2026-12-04：任何识别结果都算"活着"，撤销无结果兜底（iOS 18.7 / Safari 27 静音会话靠它判别） */
       rec._got=true; clearTimeout(rec._guard);
       var fin='',itm='';
       for(var i=e.resultIndex;i<e.results.length;i++){
@@ -4048,7 +4048,7 @@ function initVoice(){
       $('live').style.display='flex'; $('liveText').textContent='正在聆听…';
       ['holdBtn','holdBtnM'].forEach(function(id){var e=$(id); if(e) e.classList.add('on');});
       if($('holdTip')) $('holdTip').textContent='正在聆听…再点一次结束。';
-      /* 2026-12-04 iOS 27 已知 WebKit bug（326069）：同一标签页第 2 次会话只开麦、永远不出字
+      /* 2026-12-04 WebKit bug 326069（iOS 18.7 / Safari 27 起回归）：同一标签页第 2 次会话只开麦、永远不出字
          （start/audiostart 触发，result 永不来）。网页层修不了 → 无结果就快速失败，
          直接切到真正可用的路径：键盘听写 / AI 录音转写，别让「聆听中」骗人干等。 */
       if(rec._got) return;
@@ -4063,7 +4063,7 @@ function initVoice(){
           (mob?'<b style="color:#7fe3a0">点走访口述框 → 键盘麦克风说话（最快，系统听写不受此限）</b><br/><br/>'
               :'<b style="color:#7fe3a0">可改用 AI 录音转写，或换 Edge / Safari</b><br/><br/>')
           + '原因：'+(iosFlg
-              ?'iPhone / iPad 上 Safari 实时语音有系统级限制（iOS 27 已知问题，Apple 尚未修复），不是本程序故障。'
+              ?'iPhone / iPad 上 Safari 实时语音有系统级限制（iOS 18.7 起 / Safari 27 已知问题，Apple 尚未修复），不是本程序故障。'
               :'当前网络连不上该浏览器的语音服务（Chrome 走 Google 语音云，国内多不通）。'),
           mob);
       }, iosFlg?6000:10000);

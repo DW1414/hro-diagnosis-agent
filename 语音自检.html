@@ -73,7 +73,7 @@
     <div class="tip">
       怎么看结果：<br/>
       · <b>3/3 都出字</b> → 实时语音可用，放心用。<br/>
-      · <b>只有第 1 轮出字</b> → 命中 iOS 27 系统 bug（WebKit 326069），网页层无解；用键盘麦克风或 AI 录音转写。<br/>
+      · <b>只有第 1 轮出字</b> → 命中 iOS 18.7 起 / Safari 27 的系统 bug（WebKit 326069 与 331739），网页层无解；用键盘麦克风或 AI 录音转写。<br/>
       · <b>0/3 且报 network</b> → 连不上浏览器语音云（Chrome 走 Google，国内多不通）；换 Edge / Safari。<br/>
       · <b>0/3 且服务被拒</b> → 容器没开放语音服务（夸克 / QQ / UC 常见）；用键盘麦克风最快。
     </div>
@@ -216,7 +216,11 @@
     if(ok>=3){ vd.className='verdict good';
       vd.innerHTML='<b>实时语音可用（3/3）</b><br>这台设备与浏览器可以正常实时转录，放心用金色按钮。'; }
     else if(ok>=1){ vd.className='verdict warn';
-      vd.innerHTML='<b>只能用一次（'+ok+'/'+n+'）</b><br>这正是 iOS 27 的系统 bug（WebKit 326069）：第 2 次会话只开麦、不出字，刷新也没用。<br><b>可用替代：</b>点文本框用键盘麦克风说话（系统听写，始终可用），或 AI 录音转写。'; }
+      var uaW=navigator.userAgent||'', iosW=/iPhone|iPad|iPod/.test(uaW);
+      vd.innerHTML='<b>只能用一次（'+ok+'/'+n+'）</b><br>'+(iosW
+        ? '命中 iOS 18.7 起 / Safari 27 的系统 bug（WebKit 326069 与 331739）：第 2 次会话只开麦、不出字，刷新也没用，网页层无解。'
+        : '部分轮次没出字：多为浏览器一次会话后没释放音频源，或识别服务间歇超时。')
+        +'<br><b>可用替代：</b>点文本框用键盘麦克风说话（系统听写，始终可用），或 AI 录音转写。'; }
     else { vd.className='verdict bad';
       var why = errs.indexOf('service-not-allowed')>=0 ? '容器没开放语音服务（夸克 / QQ / UC 常见）'
         : errs.indexOf('network')>=0 ? '连不上浏览器语音云（Chrome 走 Google，国内多不通）'

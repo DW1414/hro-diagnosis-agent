@@ -122,3 +122,6 @@ _build/_kb_v2_parsed.json
 _build/01_seed.bak_v2.4.0_*.js
 _build/_smoke_it_act.js
 _build/probe_cover_miss.js
+
+# 2026-12-04 语音适配/转码线下版副本（不入库）
+ops-diagnosis-agent_语音*_*.html
