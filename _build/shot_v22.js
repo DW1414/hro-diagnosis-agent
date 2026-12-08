@@ -79,8 +79,8 @@ const TMP=path.join(__dirname,'_tmp_upload.md');
 
   /* ========== 4. 上传新 MD 替换（测试用 KBVOL:04 写作要求） ========== */
   const oldGuide=await p.evaluate(()=>window.__diag.getKB().guide.slice(0,20));
-  const SRC=path.resolve(__dirname,'..','知识库_v2_MD','项目走访报告写作要求与技巧.md');
-  fs.writeFileSync(TMP,fs.readFileSync(SRC,'utf8').replace('<!--KBFILE:项目走访报告写作要求与技巧.md-->','<!--KBFILE:测试上传_写作要求.md-->')
+  const SRC=path.resolve(__dirname,'..','知识库_v2_MD','04_RULE_项目走访报告写作要求与技巧.md');
+  fs.writeFileSync(TMP,fs.readFileSync(SRC,'utf8').replace('<!--KBFILE:04_RULE_项目走访报告写作要求与技巧.md-->','<!--KBFILE:测试上传_写作要求.md-->')
     +'\n\n## 上传替换验证小节\n- 本段由「MD 文件库 → 上传新 MD」写入，用于验证回写链路 OK\n','utf8');
   await p.evaluate(()=>{ document.getElementById('fileMdNew').style.display='block'; });
   await p.setInputFiles('#fileMdNew',TMP); await p.waitForTimeout(1500);

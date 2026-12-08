@@ -2494,8 +2494,8 @@ function mdFiles(){
    {name:'00_INDEX_知识库总索引与AI调用规范.md', vols:['00','05'], builtin:true},
    {name:'01_RULE_问题识别与方法匹配判定标准.md', vols:['09','02','11'], builtin:true},
    {name:'02_RULE_描述完整性判定标准.md', vols:['06'], builtin:true},
-   {name:'03_KNOWLEDGE_制造业外包项目运营知识库.md', vols:['01','03','07','08'], builtin:true},
-   {name:'项目走访报告写作要求与技巧.md', vols:['04'], builtin:true}
+   {name:'03_KNOWLEDGE_外包项目运营知识库.md', vols:['01','03','07','08'], builtin:true},
+   {name:'04_RULE_项目走访报告写作要求与技巧.md', vols:['04'], builtin:true}
   ];
   var st=KB.mdState||{};
   var list=BUILTIN.concat((KB.files||[]).map(function(f){ return {name:f.name,vols:f.vols||[],builtin:false,note:f.note||''}; }));
@@ -2506,8 +2506,8 @@ function mdFilesAll(){
    {name:'00_INDEX_知识库总索引与AI调用规范.md', vols:['00','05'], builtin:true},
    {name:'01_RULE_问题识别与方法匹配判定标准.md', vols:['09','02','11'], builtin:true},
    {name:'02_RULE_描述完整性判定标准.md', vols:['06'], builtin:true},
-   {name:'03_KNOWLEDGE_制造业外包项目运营知识库.md', vols:['01','03','07','08'], builtin:true},
-   {name:'项目走访报告写作要求与技巧.md', vols:['04'], builtin:true}
+   {name:'03_KNOWLEDGE_外包项目运营知识库.md', vols:['01','03','07','08'], builtin:true},
+   {name:'04_RULE_项目走访报告写作要求与技巧.md', vols:['04'], builtin:true}
   ];
   return BUILTIN.concat((KB.files||[]).map(function(f){ return {name:f.name,vols:f.vols||[],builtin:false,note:f.note||''}; }));
 }

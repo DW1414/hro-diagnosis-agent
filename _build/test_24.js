@@ -491,7 +491,7 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
     /* 43 知识库补充审阅稿 v1 已确认录入（2026-12-01 主人拍板）：仅本地 MD、结构数量不变、10 处增量、脱敏 */
     const KBDIR = path.resolve(__dirname, '..', '知识库_v2_MD');
     const r1 = fs.readFileSync(path.join(KBDIR, '01_RULE_问题识别与方法匹配判定标准.md'), 'utf8');
-    const r3 = fs.readFileSync(path.join(KBDIR, '03_KNOWLEDGE_制造业外包项目运营知识库.md'), 'utf8');
+    const r3 = fs.readFileSync(path.join(KBDIR, '03_KNOWLEDGE_外包项目运营知识库.md'), 'utf8');
     /* 43 数量基准随 2026-12-04 走访素材增量升级：KP 60→67 / 卡 100→111；分卷结构仍为 5 */
     ck('43 知识库结构数量（KP 67 / 卡 111 / 分卷 5；2026-12-04 增量）',
       (r3.match(/^### KP-/gm) || []).length === 67 && (r3.match(/^### ACT-/gm) || []).length === 111

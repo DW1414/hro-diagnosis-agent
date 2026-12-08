@@ -136,8 +136,8 @@ setTimeout(()=>{
     const vols=w.__diag.mdVols();
     ok(vols.length===5,'MD 文件数=5（沿用原始文档名）：'+vols.map(v=>v[0]).join(' / '));
     ok(vols[0][0]==='00_INDEX_知识库总索引与AI调用规范.md'&&vols[1][0]==='01_RULE_问题识别与方法匹配判定标准.md'
-      &&vols[2][0]==='02_RULE_描述完整性判定标准.md'&&vols[3][0]==='03_KNOWLEDGE_制造业外包项目运营知识库.md'
-      &&vols[4][0]==='项目走访报告写作要求与技巧.md','文件名沿用原始 4 份 MD + 写作要求原名，未重命名');
+      &&vols[2][0]==='02_RULE_描述完整性判定标准.md'&&vols[3][0]==='03_KNOWLEDGE_外包项目运营知识库.md'
+      &&vols[4][0]==='04_RULE_项目走访报告写作要求与技巧.md','文件名沿用原始 4 份 MD + 写作要求，03/04 已按主人要求重命名');
     const kn=vols[3][1];
     ok(/KBVOL:07/.test(kn)&&/KBVOL:08/.test(kn)&&(kn.match(/^### ACT-/gm)||[]).length>=72&&kn.length>30000,
        '03_KNOWLEDGE 含措施卡+知识包：'+(kn.match(/^### ACT-/gm)||[]).length+' 张卡 / '+kn.length+' 字 / 分节='+(kn.match(/<!--KBVOL:\d\d-->/g)||[]).join(','));
