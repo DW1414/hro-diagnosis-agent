@@ -1347,6 +1347,11 @@ function condense(s){
     ORAL_REP.forEach(function(r){ p=p.replace(r[0],r[1]); });
     ORAL_TAIL.forEach(function(r){ p=p.replace(r[0],r[1]); });
     ORAL_FILL.forEach(function(re){ p=p.replace(re,''); });
+    /* 主人 2026-12-08 截图批注：「现场管理有几个问题第一，各县体质量提升…」——
+       ORAL_FILL 的编号规则带 ^ 只清句首，句中「第一，」漏网。
+       编号引导在句首或句中都以「第X + 逗号/顿号」出现，全局清掉即可；
+       「第X名/次/天/季度」等后跟量词、不跟逗号，天然不受影响。 */
+    p=p.replace(/第[一二三四五六七八九十]+[，,、]/g,'');
     parts[i]=p;
   }
   t=parts.join('').replace(/^[，,。；;\s]+/,'').replace(/[，,]{2,}/g,'，')

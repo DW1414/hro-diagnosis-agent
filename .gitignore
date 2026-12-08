@@ -33,6 +33,8 @@ _build/check_*.js
 _build/mock_last.json
 _build/kb_dump.json
 _build/verify_report.json
+_build/kb_structure_a5.html
+知识库结构图_A5横版.png
 
 # ===== 知识库不进仓库（主人 2026-11-06 定）=====
 # 知识库运行时数据在本机浏览器；源文件在本地维护与 _releases 快照回滚

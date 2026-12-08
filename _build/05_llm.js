@@ -1017,14 +1017,36 @@
     document.body.appendChild(ov);
     var fill = $('sttFill'), stage = $('sttStage'), body = $('sttBody'), btns = $('sttBtns');
     /* 抽出结果区渲染：完成、以及「部分完成」共用（2026-12-04 长音频分段后中断也要保住已转写部分） */
-    function showText(txt, note) {
+    function showText(txt, note, changes, origTxt) {
+      changes = changes || [];
+      origTxt = (origTxt == null ? txt : origTxt);
+      var chgHtml = '';
+      if (changes.length) {
+        var rows = changes.map(function (x) {
+          return '<div style="margin:3px 0">「' + esc(x.from) + '」→「' + esc(x.to) + '」'
+            + (x.why ? '<span style="color:#7f93a6">（' + esc(x.why) + '）</span>' : '') + '</div>';
+        }).join('');
+        chgHtml = '<div style="margin-top:8px;padding:8px 10px;border:1px solid rgba(127,227,160,.28);border-radius:9px;'
+          + 'background:rgba(60,140,100,.08);font-size:11.5px;color:#9fe0b8;line-height:1.6">'
+          + '<b>通读校对修正 ' + changes.length + ' 处</b>（拿不准的一律未改）：' + rows + '</div>';
+      }
       body.innerHTML = (note ? '<div style="font-size:11px;color:#ff8fa3;margin-bottom:6px">' + esc(note) + '</div>' : '')
         + '<div style="font-size:11px;color:#9fb0c2;margin-bottom:6px">转写结果（可编辑）</div>'
         + '<textarea id="sttTxt" style="width:100%;min-height:110px;box-sizing:border-box;border-radius:10px;'
         + 'border:1px solid rgba(232,197,132,.3);background:rgba(6,16,24,.75);color:#f4f7ff;padding:9px 10px;font-size:12.5px;line-height:1.7">' + esc(txt) + '</textarea>'
+        + (changes.length ? '<div style="margin-top:8px;display:flex;gap:8px">'
+            + '<button class="ancBtn gh" id="sttUseOrig" type="button">保留原文（撤销校对）</button></div>' : '')
+        + chgHtml
         + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">'
         + '<button class="ancBtn" id="sttToTx" type="button">并入走访口述</button>'
         + '<button class="ancBtn gh" id="sttToSup" type="button">并入补充信息</button></div>';
+      if (changes.length) {
+        /* 保留原文：把 textarea 还原成校对前的转写原文，用户可自行取舍 */
+        $('sttUseOrig').onclick = function () {
+          $('sttTxt').value = origTxt;
+          this.disabled = true; this.textContent = '已保留原文';
+        };
+      }
       btns.innerHTML = '<button class="ancBtn gh" id="sttClose" type="button">关闭</button>';
       $('sttClose').onclick = function () { ov.remove(); };
       $('sttToTx').onclick = function () {
@@ -1037,18 +1059,33 @@
         aiAppendAns(String($('sttTxt').value || '').trim()); ov.remove();
       };
     }
+    /* 转写完成 → 通读校对（AI 已开才做）→ 展示结果 + 改动清单。
+       校对失败/未开 AI 一律回落原文，不阻断转写主流程（主人 2026-12-08 定）。 */
+    function finish(txt, note, stageHtml) {
+      fill.style.width = '100%';
+      var c = cfg();
+      var aiOn = !!(c && c.on && c.base && c.key && c.model);
+      if (!aiOn || !txt.trim()) { stage.innerHTML = stageHtml; showText(txt, note); return; }
+      stage.innerHTML = '转写完成，正在通读校对…';
+      body.innerHTML = '<div style="font-size:12px;color:#9fb0c2">英仔正在通读转写稿，对照走访场景核对专业词…</div>';
+      proofread(txt).then(function (r) {
+        stage.innerHTML = stageHtml;
+        showText(r.text, note, r.changes || [], txt);
+      }, function () {
+        /* 校对失败：静默回落原文，不打扰用户 */
+        stage.innerHTML = stageHtml;
+        showText(txt, note);
+      });
+    }
     var api = {
       ov: ov,
       progress: function (p, txt) { fill.style.width = Math.max(0, Math.min(100, p)) + '%'; if (txt) stage.textContent = txt; },
       done: function (txt) {
-        fill.style.width = '100%'; stage.textContent = '转写完成，共 ' + txt.length + ' 字';
-        showText(txt, '');
+        finish(txt, '', '转写完成，共 ' + txt.length + ' 字（已通读校对）');
       },
       /* 分段转写中途失败：保留已完成文本，别让已花的额度白费 */
       partial: function (txt, note) {
-        fill.style.width = '100%';
-        stage.innerHTML = '<span style="color:#ffd479">部分完成，共 ' + txt.length + ' 字（后续段未成功）</span>';
-        showText(txt, note);
+        finish(txt, note, '<span style="color:#ffd479">部分完成，共 ' + txt.length + ' 字（后续段未成功）</span>');
       },
       fail: function (msg) {
         stage.innerHTML = '<span style="color:#ff8fa3">' + esc(msg) + '</span>';
@@ -1076,6 +1113,60 @@
        中途某段失败 → 保留已转写部分（partial），不白花额度。 */
   var STT_ASK = '请把这段音频完整转写为文字。要求：① 只输出转写文本本身，不要任何说明、总结或评论；'
     + '② 保留口语中的关键数字、时间与职务称呼；③ 无法辨认的片段用「（听不清）」标注。';
+  /* ---------------- 转录后通读校对（2026-12-08 主人定：不写死同音词表，按场景识别确定错误） ----------------
+     语音转写（尤其同音听写）会把制造业专业词写错，如「线体」听成「县体」。
+     不做「县体→线体」这类写死替换（换场景就失效），而是把脱敏后的文本交大模型通读：
+       给足走访场景与专业术语语境 → 只修正「能根据上下文确定」的转录错误 → 输出逐处改动清单；
+       拿不准的一律原样保留，绝不改数字/人名/公司名/金额，绝不新增或删改事实。
+     失败/未开 AI → 回落原文，不阻断转写主流程。 */
+  var PROOF_SYS = '你是「制造业与服务业外包项目走访记录」的转录校对员。录音转写常把专业词听成同音错字。'
+    + '给你一段刚转写的走访口述，请通读并只修正「能根据上下文确定」的转录错误。\n'
+    + '【判断依据：本场景常见专业词（正确写法）】线体/产线、平衡率、节拍、山积图、SOP、标准作业、遵守度、'
+    + '5S、目视化、看板、TPM、设备维保、良品条件、防错、换型、清场、加班、倒班、离职率、内荐自招率、'
+    + '招聘费占比、考勤全覆盖、电子签全覆盖、满意度、KPI、提案改善、精益改善、关怀、后勤。\n'
+    + '【硬性要求】① 只改有明显上下文佐证的同音/听写错字，如「各县体质量提升」在讲生产线时改为「各线体质量提升」；'
+    + '② 拿不准的、可能是原话原意的、专有名词（人名/公司名/项目名/产品名）一律不改；'
+    + '③ 绝不改数字、百分比、金额、日期、时间；④ 绝不新增、删减或改写事实与语义，只做错字→正字的最小替换；'
+    + '⑤ 口语里的「第一，」「二是」等编号引导不要动（另有程序清理）；⑥ 没有需要改的就不改，不要为了显示工作而改。\n'
+    + '【输出】严格 JSON，不要 markdown 代码块、不要任何说明：'
+    + '{"text":"通读后的完整文本（无改动则与输入完全一致）","changes":[{"from":"错词原文","to":"修正后","why":"一句判断依据"}]}'
+    + '。无改动时 changes 为 []。';
+  function proofread(txt) {
+    var raw = String(txt == null ? '' : txt);
+    if (!raw.trim()) return Promise.resolve({ text: raw, changes: [] });
+    var c = cfg();
+    if (!c.on || !c.base || !c.key || !c.model)
+      return Promise.reject({ code: 'OFF', msg: 'AI 增强未开启' });
+    var mk = mask(clip(raw, 8000));
+    var user = '【PROOFREAD校对任务】\n【走访口述转写稿（已脱敏）】\n' + mk.text + '\n\n请按系统要求通读校对，输出 JSON。';
+    return chat(PROOF_SYS, user).then(function (t) {
+      var obj = jsonOf(t);
+      if (!obj || typeof obj.text !== 'string') throw { code: 'PARSE', msg: '通读校对返回格式有误' };
+      var um = function (s) { return unmask(String(s == null ? '' : s), mk.map); };
+      var changes = [];
+      (obj.changes || []).forEach(function (x) {
+        if (!x || typeof x.from !== 'string' || typeof x.to !== 'string') return;
+        var from = um(x.from), to = um(x.to);
+        if (from && to && from !== to) changes.push({ from: from, to: to, why: um(x.why || '') });
+      });
+      /* 校对后全文还原脱敏；兜底：若模型把文本改丢了（过短），回落原文，不让数据凭空消失 */
+      var out = um(obj.text).trim();
+      if (!out || out.length < raw.length * 0.5) return { text: raw, changes: [] };
+      /* 数字守卫（主人 2026-12-08 定：绝不改数字）：原文里出现的数字串（含小数/百分号）必须在校对后原样保留，
+         任一丢失即判模型擅改数据，整段回落原文——宁可不校对，也不让数据被 AI 改动。 */
+      var nums = raw.match(/\d+(?:\.\d+)?%?/g) || [];
+      for (var i = 0; i < nums.length; i++) {
+        if (out.indexOf(nums[i]) < 0) return { text: raw, changes: [] };
+      }
+      /* 一致性守卫：模型声明无改动（changes 空）时，正文必须与原文一致（脱敏往返允许占位符差异，
+         比对时把两边的占位符都归一）。防止模型嘴上说没改、正文却被改写/截断。 */
+      if (!changes.length) {
+        var norm = function (s) { return String(s).replace(/【[^】]+】/g, '□').replace(/\s+/g, ''); };
+        if (norm(out) !== norm(raw)) return { text: raw, changes: [] };
+      }
+      return { text: out, changes: changes };
+    });
+  }
   var STT_ROUTE = {
     deepseek: { nm: 'DeepSeek 语音识别', ch: 'deepseek', seg: 110, maxBytes: 8 * 1048576 },
     volc:     { nm: '豆包多模态', ch: 'volc', seg: 600, maxBytes: 25 * 1048576 },
@@ -1597,6 +1688,7 @@
     /* 2026-12-04：语音转写与自动转码/切段开放给专项测试 */
     sttUpload: sttUpload, sttRun: sttRun, sttPrep: sttPrep, sttCuts: sttCuts,
     sttToWav: sttToWav, sttFmtOf: sttFmtOf, sttRouteOf: sttRouteOf,
+    proofread: proofread,
     chat: chat, cfg: cfg, mask: mask, unmask: unmask, jsonOf: jsonOf,
     preRead: preRead, preCoverage: preCoverage,
     close: closeDrawer, providers: PROVIDERS

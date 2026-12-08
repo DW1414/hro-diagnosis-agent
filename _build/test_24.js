@@ -255,6 +255,15 @@ const CFG_ON = JSON.stringify({ on: true, pid: 'custom', base: 'http://127.0.0.1
       }
       try {
         const j = JSON.parse(route.request().postData() || '{}');
+        const usr = (j.messages || []).map(m => m.content).join(' ');
+        const isProof = /PROOFREAD校对任务/.test(usr);
+        if (isProof) {
+          /* 转录后通读校对请求：返回「无改动」JSON，不影响 ASR 断言 */
+          route.fulfill({ status: 200, contentType: 'application/json',
+            headers: { 'Access-Control-Allow-Origin': '*' },
+            body: JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: '（模拟转写）走访口述：现场安全制度健全。', changes: [] }) } }] }) });
+          return;
+        }
         const c0 = j.messages && j.messages[0] && j.messages[0].content && j.messages[0].content[0];
         sttSeen = { model: j.model, type: c0 && c0.type, fmt: c0 && c0.input_audio && c0.input_audio.format,
           hasData: !!(c0 && c0.input_audio && c0.input_audio.data) };

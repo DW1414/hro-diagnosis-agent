@@ -87,7 +87,15 @@ function serve() {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: 'GLM第' + hits.tras.length + '段' }) });
   });
   await page.route('**/v1/chat/completions', async function (route) {
-    hits.chat.push(route.request().postData() || '');
+    var body = route.request().postData() || '';
+    var isProof = /PROOFREAD校对任务/.test(body);
+    if (isProof) {
+      /* 转录后通读校对：返回「无改动」JSON，不计入 ASR 请求数 */
+      await route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: 'DASHSCOPE转写', changes: [] }) } }] }) });
+      return;
+    }
+    hits.chat.push(body);
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: 'DASHSCOPE转写' } }] }) });
   });
 
@@ -110,7 +118,11 @@ function serve() {
   async function waitDone() {
     await page.waitForFunction(function () {
       var s = document.getElementById('sttStage');
-      return !!(s && /转写完成|部分完成|无法|不认|不支持|超出|网络|HTTP|失败|未接入|TokenHub|Kimi/.test(s.textContent || ''));
+      var st = (s && s.textContent) || '';
+      var terminal = /部分完成|无法|不认|不支持|超出|网络|HTTP|失败|未接入|TokenHub|Kimi/.test(st);
+      /* 成功路径要等通读校对结束（textarea 渲染出来），不能卡在「正在通读校对…」中间态 */
+      var done = /转写完成/.test(st) && !/正在通读校对/.test(st) && !!document.getElementById('sttTxt');
+      return terminal || done;
     }, null, { timeout: 60000 });
     return page.evaluate(function () {
       return {
